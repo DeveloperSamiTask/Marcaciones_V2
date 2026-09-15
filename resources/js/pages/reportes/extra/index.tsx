@@ -12,11 +12,13 @@ import { CalendarIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { DateRange } from "react-day-picker";
 import { columns } from "./columns";
+import { columnsFeriados } from "./columnsFeriados";
 import { columnsRevision } from "./columnsRevision";
+import { columnsRevisionFeriados } from "./columnsRevisionFeriados";
 import { LoadingSkeleton } from "@/components/loading-skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Encargado } from "@/types/encargados";
-import { ReporteExtra } from "@/types/reporte-extra";
+import { FeriadoUsado, ReporteExtra } from "@/types/reporte-extra";
 import DownloadExtras from "./download";
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -37,19 +39,24 @@ type Filters = {
   modalidad?: number | null;
   fechaFin?: string;
   area?: number | null; // <--- Agregado
+  seccion?: string;
 };
 
 export default function IndexHorasExtra({
-  revision,
-  aprobados,
-  pendientes,
+  pendientesHE = [],
+  revisionHE = [],
+  pendientesFE = [],
+  revisionFE = [],
+  aprobados = [],
   empresas,
   encargados,
   filters,
   areas, // <--- Recibir desde Laravel
 }: {
-  pendientes: ReporteExtra[];
-  revision: ReporteExtra[];
+  pendientesHE: ReporteExtra[];
+  revisionHE: ReporteExtra[];
+  pendientesFE: ReporteExtra[];
+  revisionFE: FeriadoUsado[];
   aprobados: ReporteExtra[];
   empresas: Empresa[];
   encargados: Encargado[];
@@ -89,6 +96,7 @@ export default function IndexHorasExtra({
     initialState.dateRange,
   );
   const [isFiltering, setIsFiltering] = useState(false);
+  const [activeSection, setActiveSection] = useState(filters.seccion || 'pendientesHE');
 
   //Selecto de modalidad
   const [selectedModalidad, setSelectedModalidad] = useState<
@@ -112,6 +120,7 @@ export default function IndexHorasExtra({
         fechaFin: dateRange?.to?.toISOString().split("T")[0],
         modalidad: selectedModalidad, // <--- Enviamos la modalidad
         area: selectedArea,
+        seccion: activeSection,
       },
       {
         preserveState: true,
@@ -125,6 +134,7 @@ export default function IndexHorasExtra({
     selectedModalidad,
     dateRange,
     selectedArea,
+    activeSection,
   ]); // <--- Agregado a dependencias
 
   const handleEmpresaChange = (empresaId: string | number | null) => {
@@ -212,8 +222,8 @@ export default function IndexHorasExtra({
                 {showData && !isFiltering && (
                   <DownloadExtras
                     disabled={isFiltering}
-                    pendientes={pendientes}
-                    revision={revision}
+                    pendientes={pendientesHE}
+                    revision={revisionHE}
                     aprobados={aprobados}
                     filters={initialState}
                   />
@@ -294,7 +304,8 @@ export default function IndexHorasExtra({
           </div>
 
           <Tabs
-            defaultValue={"pendientesHE"}
+            value={activeSection}
+            onValueChange={setActiveSection}
             className="flex flex-1 flex-col gap-6"
           >
             <TabsList className="w-full">
@@ -338,6 +349,24 @@ export default function IndexHorasExtra({
                   )}
                 </TabsContent>
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                 <TabsContent value="pendientesFE">
                   {!showData ? (
                     <NoFiltersMessage />
@@ -346,7 +375,7 @@ export default function IndexHorasExtra({
                   ) : (
                     <DataTable
                       key="datatable-reporte-horas-extra"
-                      columns={columns}
+                      columns={columnsFeriados}
                       data={pendientesFE}
                       meta={{
                         fechaInicio: filters.fechaInicio,
@@ -364,7 +393,7 @@ export default function IndexHorasExtra({
                   ) : (
                     <DataTable
                       key="datatable-reporte-extras-usados"
-                      columns={columnsRevision}
+                      columns={columnsRevisionFeriados}
                       data={revisionFE}
                     />
                   )}

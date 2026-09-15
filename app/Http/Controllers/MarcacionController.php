@@ -38,13 +38,13 @@ class MarcacionController extends Controller
         ]);
 
         $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
-        $encargados = User::with('empleado')->where('estado', true)->get()->sortBy(fn ($encargado) => $encargado->empleado->apellidos)->values();
+        $encargados = User::with('empleado')->where('estado', true)->get()->sortBy(fn($encargado) => $encargado->empleado->apellidos)->values();
 
         $empleados = Empleado::query()
             ->select('empleados.id', 'dni', 'nombres', 'apellidos', 'area_id', 'jornada_id', 'empresa_id', 'fecha_ingreso')
             ->with(['area:id,nombre', 'jornada:id,nombre'])
             ->where('empresa_id', $request->empresa)
-            ->when($request->encargado, fn ($query) => $query->where('jefe_id', $request->encargado))
+            ->when($request->encargado, fn($query) => $query->where('jefe_id', $request->encargado))
             ->when($request->fechaFin, function ($query) use ($request) {
                 $query->whereDate('fecha_ingreso', '<=', $request->fechaFin);
             })
@@ -240,7 +240,7 @@ class MarcacionController extends Controller
                         $inicioVentana = $m_ingreso->copy()->setTime(22, 0, 0);
                         $finVentana = $m_ingreso->copy()->addDay()->setTime(6, 0, 0);
                         $solo_hora_salida = \Carbon\Carbon::parse($horario->salida)->format('H:i:s');
-                        $h_salida_prog = \Carbon\Carbon::parse($m_ingreso->format('Y-m-d').' '.$solo_hora_salida);
+                        $h_salida_prog = \Carbon\Carbon::parse($m_ingreso->format('Y-m-d') . ' ' . $solo_hora_salida);
                         if ($h_salida_prog->hour < 10) {
                             $h_salida_prog->addDay();
                         }
@@ -300,7 +300,7 @@ class MarcacionController extends Controller
         ]);
 
         $user = $request->user();
-        $encargados = User::with('empleado')->where('estado', true)->get()->sortBy(fn ($encargado) => $encargado->empleado->apellidos)->values();
+        $encargados = User::with('empleado')->where('estado', true)->get()->sortBy(fn($encargado) => $encargado->empleado->apellidos)->values();
 
         // PASO 1: FILTRAR EMPRESAS SEG脷N USUARIO
         if ($user->name === 'ANGELES TERRONES MILUSKA') {
@@ -335,7 +335,7 @@ class MarcacionController extends Controller
 
             // CONSULTA NORMAL PARA OTROS USUARIOS - CON FILTRO DE ENCARGADO
             $empleadosDnis = Empleado::where('empresa_id', $request->empresa)
-                ->when($request->encargado, fn ($query) => $query->where('jefe_id', $request->encargado))
+                ->when($request->encargado, fn($query) => $query->where('jefe_id', $request->encargado))
                 ->when($request->fechaFin, function ($query) use ($request) {
                     $query->whereDate('fecha_ingreso', '<=', $request->fechaFin);
                 })
@@ -384,8 +384,8 @@ class MarcacionController extends Controller
 
                 // Si es la misma fecha l贸gica, aplicamos el truco de la hora virtual
                 // Las 00:06 se convierten en "24:00:06" para que vayan DESPU脡S de las 21:00
-                $horaA = ($a->hora < '05:00:00') ? '24:'.$a->hora : $a->hora;
-                $horaB = ($b->hora < '05:00:00') ? '24:'.$b->hora : $b->hora;
+                $horaA = ($a->hora < '05:00:00') ? '24:' . $a->hora : $a->hora;
+                $horaB = ($b->hora < '05:00:00') ? '24:' . $b->hora : $b->hora;
 
                 return strcmp($horaA, $horaB);
             })
@@ -493,7 +493,7 @@ class MarcacionController extends Controller
 
                 case 'compensarDia':
                     return DB::transaction(
-                        fn () => $this->updateModoCompensarDia($data, $marcacione)
+                        fn() => $this->updateModoCompensarDia($data, $marcacione)
                     );
 
                 case 'compensarDiaFeriado':
@@ -503,9 +503,9 @@ class MarcacionController extends Controller
                     return $this->updateModoLibre($data, $marcacione);
             }
         } catch (\Exception $e) {
-            \Log::emergency('EXCEPCIÓN: '.$e->getMessage());
+            \Log::emergency('EXCEPCIÓN: ' . $e->getMessage());
 
-            return back()->withErrors(['message' => 'Error: '.$e->getMessage()]);
+            return back()->withErrors(['message' => 'Error: ' . $e->getMessage()]);
         }
     }
 
@@ -576,8 +576,8 @@ class MarcacionController extends Controller
                 );
             }
 
-            \Log::emergency('extra_consumido raw: '.$horarioFuente->extra_consumido);
-            \Log::emergency('extra raw: '.$horarioFuente->extra);
+            \Log::emergency('extra_consumido raw: ' . $horarioFuente->extra_consumido);
+            \Log::emergency('extra raw: ' . $horarioFuente->extra);
 
             // 2. Calcular Deuda del día (Destino del tiempo)
             $campoHora = $data['tipo'];
@@ -621,7 +621,7 @@ class MarcacionController extends Controller
                 if ($minReal < $minProg) {
                     $minutosDeudaTotal = $minProg - $minReal;
                 } else {
-                    \Log::warning("Intento de compensar salida sin deuda. Real: $minReal, Prog: $minProg, Empleado: ".$marcacione->empleado_id);
+                    \Log::warning("Intento de compensar salida sin deuda. Real: $minReal, Prog: $minProg, Empleado: " . $marcacione->empleado_id);
                     throw new \Exception("No puedes compensar. Marcaste a las {$horaReal->format('H:i')} y tu salida es {$horaProg->format('H:i')}.");
                 }
             }
@@ -643,8 +643,8 @@ class MarcacionController extends Controller
 
             \Log::emergency("minutosDeudaTotal: $minutosDeudaTotal");
             \Log::emergency("minutosDisponibles: $minutosDisponibles");
-            \Log::emergency('horaReal: '.$horaReal->format('H:i'));
-            \Log::emergency('horaProg: '.$horaProg->format('H:i'));
+            \Log::emergency('horaReal: ' . $horaReal->format('H:i'));
+            \Log::emergency('horaProg: ' . $horaProg->format('H:i'));
 
             // Manejo de extra_consumido acumulativo
             $consumidoActual = $horarioFuente->getRawOriginal($campoConsumido) ?: '00:00:00';
@@ -672,7 +672,7 @@ class MarcacionController extends Controller
             $actualizacionBolsa = [
                 $campoSaldo => $nuevoExtraStr,
                 $campoConsumido => $consumidoStr,
-                'destino_compensacion' => 'Compensado día '.$marcacione->fecha->format('Y-m-d'),
+                'destino_compensacion' => 'Compensado día ' . $marcacione->fecha->format('Y-m-d'),
                 'fecha_compensacion' => $marcacione->fecha->format('Y-m-d'),
                 'updated_at' => now(),
             ];
@@ -700,7 +700,7 @@ class MarcacionController extends Controller
                 'fecha' => $marcacione->fecha,
                 'hora_original' => $marcacione->{$campoHora},
                 'hora' => $nuevaHora,
-                'motivo' => $data['motivo'].' (Edicion Compensa)',
+                'motivo' => $data['motivo'] . ' (Edicion Compensa)',
                 'es_consolidado' => 0,
                 'created_at' => now(), // <--- PARA QUE DATE-FNS NO EXPLOTE
                 'updated_at' => now(),
@@ -722,7 +722,7 @@ class MarcacionController extends Controller
                 'fecha_he' => \Carbon\Carbon::parse($horarioFuente->fecha)->format('Y-m-d'),
                 'extra_consumido' => sprintf('%02d:%02d:00', floor($minutosAConsumir / 60), $minutosAConsumir % 60),
                 'extra_restante' => sprintf('%02d:%02d:00', floor($saldoRestante / 60), $saldoRestante % 60),
-                'destino_compensacion' => 'Compensado dia '.$marcacione->fecha->format('Y-m-d'),
+                'destino_compensacion' => 'Compensado dia ' . $marcacione->fecha->format('Y-m-d'),
                 'fecha_uso' => $marcacione->fecha, // <-- CORREGIDO: ahora es una fecha
                 'fecha_edicion' => now()->format('Y-m-d H:i:s'),
             ]);
@@ -771,10 +771,10 @@ class MarcacionController extends Controller
             }
 
             $ingresoProgramado = Carbon::parse(
-                $fechaDestino.' '.$ingresoProgramadoRaw
+                $fechaDestino . ' ' . $ingresoProgramadoRaw
             );
-            $horaProgramada = Carbon::parse($fechaDestino.' '.$horaProgramadaRaw);
-            $horaReal = Carbon::parse($fechaDestino.' '.$horaRealRaw);
+            $horaProgramada = Carbon::parse($fechaDestino . ' ' . $horaProgramadaRaw);
+            $horaReal = Carbon::parse($fechaDestino . ' ' . $horaRealRaw);
 
             if ($tipo === 'ingreso') {
                 if (! $horaReal->gt($horaProgramada)) {
@@ -828,7 +828,7 @@ class MarcacionController extends Controller
             };
 
             $saldoTotal = $fuentesFeriado->sum(
-                fn (Horario $horario) => $aMinutos($horario->getRawOriginal('feriado'))
+                fn(Horario $horario) => $aMinutos($horario->getRawOriginal('feriado'))
             );
 
             if ($saldoTotal < $minutosDeuda) {
@@ -891,7 +891,7 @@ class MarcacionController extends Controller
                 'fecha' => $fechaDestino,
                 'hora_original' => $horaOriginal,
                 'hora' => $nuevaHora,
-                'motivo' => ($data['motivo'] ?? 'Compensacion').' (Compensa con feriado)',
+                'motivo' => ($data['motivo'] ?? 'Compensacion') . ' (Compensa con feriado)',
                 'es_consolidado' => 0,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -952,8 +952,8 @@ class MarcacionController extends Controller
                 throw new \Exception('El horario no tiene ingreso y salida programados.');
             }
 
-            $ingresoProgramado = Carbon::parse($fecha.' '.$ingresoRaw);
-            $salidaProgramada = Carbon::parse($fecha.' '.$salidaRaw);
+            $ingresoProgramado = Carbon::parse($fecha . ' ' . $ingresoRaw);
+            $salidaProgramada = Carbon::parse($fecha . ' ' . $salidaRaw);
 
             if ($salidaProgramada->lte($ingresoProgramado)) {
                 $salidaProgramada->addDay();
@@ -993,7 +993,7 @@ class MarcacionController extends Controller
             };
 
             $saldoTotal = $fuentesFeriado->sum(
-                fn (Horario $horario) => $aMinutos($horario->getRawOriginal('feriado'))
+                fn(Horario $horario) => $aMinutos($horario->getRawOriginal('feriado'))
             );
 
             if ($saldoTotal < $minutosJornada) {
@@ -1051,6 +1051,12 @@ class MarcacionController extends Controller
                 ->lockForUpdate()
                 ->first();
 
+            $horarioDestino = Horario::query()
+                ->where('empleado_id', $empleadoId)
+                ->whereDate('fecha', $fecha)
+                ->lockForUpdate()
+                ->first();
+
             $horaIngresoOriginal = $marcacionDestino?->getRawOriginal('ingreso');
             $horaSalidaOriginal = $marcacionDestino?->getRawOriginal('salida');
 
@@ -1068,6 +1074,12 @@ class MarcacionController extends Controller
                 ]);
             }
 
+            if ($horarioDestino) {
+                $horarioDestino->update([
+                    'estado' => "F",
+                ]);
+            }
+
             DB::table('marcacion_edicions')->updateOrInsert(
                 [
                     'empleado_id' => $empleadoId,
@@ -1080,7 +1092,7 @@ class MarcacionController extends Controller
                     'hi_edit' => $ingresoRaw,
                     'hs_orig' => $horaSalidaOriginal,
                     'hs_edit' => $salidaRaw,
-                    'motivo' => ($data['motivo'] ?? 'Compensacion').' (Dia completo con feriado)',
+                    'motivo' => ($data['motivo'] ?? 'Compensacion') . ' (Dia completo con feriado)',
                     'created_at' => DB::raw('IFNULL(created_at, NOW())'),
                     'updated_at' => now(),
                 ]
@@ -1128,7 +1140,7 @@ class MarcacionController extends Controller
 
             \DB::rollBack();
 
-            \Log::error('ERROR STORE COMPENSAR DIA: '.$e->getMessage());
+            \Log::error('ERROR STORE COMPENSAR DIA: ' . $e->getMessage());
 
             return back()->withErrors([
                 'message' => $e->getMessage(),
@@ -1196,7 +1208,7 @@ class MarcacionController extends Controller
             */
 
             if ($total_he < $minutos_programados) {
-                log::info('Tiempos insuficientes : '.json_encode([
+                log::info('Tiempos insuficientes : ' . json_encode([
                     'Total HE' => $total_he,
                     'Programado' => $minutos_programados,
                 ], JSON_PRETTY_PRINT));
@@ -1274,7 +1286,7 @@ class MarcacionController extends Controller
 
                         \DB::table('horarios')->where('id', $e->id)->update([
                             'feriado' => 1,
-                            'destino_compensacion' => 'Compensa total del dia FERIADO : '.$fecha,
+                            'destino_compensacion' => 'Compensa total del dia FERIADO : ' . $fecha,
                         ]);
 
                         \DB::table('horarios')
@@ -1298,7 +1310,7 @@ class MarcacionController extends Controller
                             ]);
                             Log::info('DEBUG: Update ejecutado correctamente.');
                         } else {
-                            Log::error('DEBUG: No se encontró NINGÚN registro para actualizar con fecha '.$fecha.' y empleado '.$e->id);
+                            Log::error('DEBUG: No se encontró NINGÚN registro para actualizar con fecha ' . $fecha . ' y empleado ' . $e->id);
                         }
 
                         // log::info('Logica de reporte : '.json_encode([
@@ -1317,7 +1329,7 @@ class MarcacionController extends Controller
                             'fecha_he' => \Carbon\Carbon::parse($e->fecha)->format('Y-m-d'),
                             'extra_consumido' => $consumido_formateado, // <--- AQUÍ ESTÁ EL CAMBIO
                             'extra_restante' => '00:00:00',
-                            'destino_compensacion' => 'Compensa total del dia (FERIADO): '.$fecha,
+                            'destino_compensacion' => 'Compensa total del dia (FERIADO): ' . $fecha,
                             'fecha_uso' => $fecha, // <-- CORREGIDO: ahora es una fecha
                             'fecha_edicion' => now()->format('Y-m-d H:i:s'),
                         ]);
@@ -1392,7 +1404,7 @@ class MarcacionController extends Controller
                         \DB::table('horarios')->where('id', $e->id)->update([
                             'extra' => $extra_formateado,
                             'extra_consumido' => $consumido_acumulado,
-                            'destino_compensacion' => 'Compensa total del dia : '.$fecha,
+                            'destino_compensacion' => 'Compensa total del dia : ' . $fecha,
                             'fecha_compensacion' => $fecha,
                             'calculo_manual' => 1,
                         ]);
@@ -1422,7 +1434,7 @@ class MarcacionController extends Controller
                             'fecha_he' => \Carbon\Carbon::parse($e->fecha)->format('Y-m-d'),
                             'extra_consumido' => $consumido_movimiento,
                             'extra_restante' => $extra_formateado,
-                            'destino_compensacion' => 'Compensa total del dia: '.$fecha,
+                            'destino_compensacion' => 'Compensa total del dia: ' . $fecha,
                             'fecha_uso' => $fecha, // <-- CORREGIDO: ahora es una fecha
                             'fecha_edicion' => now()->format('Y-m-d H:i:s'),
                         ]);
@@ -1460,11 +1472,10 @@ class MarcacionController extends Controller
                 return back()->with('success', 'Procesando logica de compensacion...');
             }
         } catch (\Exception $e) {
-            \Log::emergency('EXCEPCIN CACHADA: '.$e->getMessage());
+            \Log::emergency('EXCEPCIN CACHADA: ' . $e->getMessage());
 
-            return back()->withErrors(['message' => 'Error: '.$e->getMessage()]);
+            return back()->withErrors(['message' => 'Error: ' . $e->getMessage()]);
         }
-
     }
 
     private function updateModoLibre($data, Marcacion $marcacione)
@@ -1496,7 +1507,7 @@ class MarcacionController extends Controller
                     'fecha' => $marcacione->fecha,
                     'hora_original' => $marcacione->{$tipo},
                     'hora' => $horaNueva,
-                    'motivo' => $data['motivo'].' (Edicion libre)',
+                    'motivo' => $data['motivo'] . ' (Edicion libre)',
 
                     'es_consolidado' => 0,
                     'created_at' => now(), // Forzado manual por si las moscas
@@ -1514,7 +1525,7 @@ class MarcacionController extends Controller
                     'user_id' => Auth::id(),
                     "{$pre}_edit" => $horaNueva,
                     'updated_at' => now(),
-                    'motivo' => $data['motivo'].' (Edicion libre)',
+                    'motivo' => $data['motivo'] . ' (Edicion libre)',
                 ];
 
                 if (! $edicionExistente || is_null($edicionExistente->{"{$pre}_orig"})) {
@@ -1603,7 +1614,7 @@ class MarcacionController extends Controller
 
         return response()->json([
             'total_minutos' => $minutosTotales,
-            'label' => floor($minutosTotales / 60).'h '.($minutosTotales % 60).'min disponibles',
+            'label' => floor($minutosTotales / 60) . 'h ' . ($minutosTotales % 60) . 'min disponibles',
         ]);
     }
 
@@ -1629,7 +1640,7 @@ class MarcacionController extends Controller
 
         return response()->json([
             'total_minutos' => $minutosTotales,
-            'label' => floor($minutosTotales / 60).'h '.($minutosTotales % 60).'min disponibles',
+            'label' => floor($minutosTotales / 60) . 'h ' . ($minutosTotales % 60) . 'min disponibles',
             'raw_data' => $minutosTotales, // Útil para que tu frontend haga el cálculo de "Día completo"
         ]);
     }
@@ -1656,7 +1667,7 @@ class MarcacionController extends Controller
             ->where('estado', 'L')
             ->whereNotNull('ingreso')
             ->whereNotNull('salida')
-            ->whereHas('empleado', fn ($query) => $query
+            ->whereHas('empleado', fn($query) => $query
                 ->where('empresa_id', $empresaId)
                 ->whereNull('fecha_cese'))
             ->chunkById(100, function ($horarios) use ($fechaInicio, $fechaFin, &$actualizados) {
@@ -1668,21 +1679,21 @@ class MarcacionController extends Controller
                     ->whereNotNull('ingreso')
                     ->whereNotNull('salida')
                     ->get()
-                    ->groupBy(fn ($marcacion) => $marcacion->empleado_id.'_'.Carbon::parse($marcacion->fecha)->format('Y-m-d'));
+                    ->groupBy(fn($marcacion) => $marcacion->empleado_id . '_' . Carbon::parse($marcacion->fecha)->format('Y-m-d'));
 
                 foreach ($horarios as $horario) {
                     $fecha = Carbon::parse($horario->fecha)->format('Y-m-d');
-                    $grupo = $marcaciones->get($horario->empleado_id.'_'.$fecha, collect());
+                    $grupo = $marcaciones->get($horario->empleado_id . '_' . $fecha, collect());
 
                     // Estado 2: ya fue enviado al permiso 20.
                     // Estado 1: ya fue aprobado y h.extra es saldo consumible.
                     // Ninguno de los dos puede ser recalculado.
-                    if ($grupo->contains(fn ($marcacion) => in_array((int) $marcacion->estado_horas_extra, [1, 2], true))) {
+                    if ($grupo->contains(fn($marcacion) => in_array((int) $marcacion->estado_horas_extra, [1, 2], true))) {
                         continue;
                     }
 
                     $marcacion = $grupo
-                        ->filter(fn ($item) => $item->estado_horas_extra === null || (int) $item->estado_horas_extra === 0)
+                        ->filter(fn($item) => $item->estado_horas_extra === null || (int) $item->estado_horas_extra === 0)
                         ->sortByDesc('id')
                         ->first();
 
@@ -1690,10 +1701,10 @@ class MarcacionController extends Controller
                         continue;
                     }
 
-                    $ingresoProgramado = Carbon::parse($fecha.' '.$horario->getRawOriginal('ingreso'));
-                    $salidaProgramada = Carbon::parse($fecha.' '.$horario->getRawOriginal('salida'));
-                    $ingresoReal = Carbon::parse($fecha.' '.$marcacion->getRawOriginal('ingreso'));
-                    $salidaReal = Carbon::parse($fecha.' '.$marcacion->getRawOriginal('salida'));
+                    $ingresoProgramado = Carbon::parse($fecha . ' ' . $horario->getRawOriginal('ingreso'));
+                    $salidaProgramada = Carbon::parse($fecha . ' ' . $horario->getRawOriginal('salida'));
+                    $ingresoReal = Carbon::parse($fecha . ' ' . $marcacion->getRawOriginal('ingreso'));
+                    $salidaReal = Carbon::parse($fecha . ' ' . $marcacion->getRawOriginal('salida'));
 
                     if ($salidaProgramada->lt($ingresoProgramado)) {
                         $salidaProgramada->addDay();
@@ -1847,7 +1858,7 @@ class MarcacionController extends Controller
                 if (! $actualizado) {
                     throw new \RuntimeException(
                         "La BD rechazo el saldo de feriado para el horario {$horario->id}. "
-                        .'Revisa los triggers de la tabla horarios.'
+                            . 'Revisa los triggers de la tabla horarios.'
                     );
                 }
 
@@ -1918,7 +1929,7 @@ class MarcacionController extends Controller
                 if ($request->hasFile('sustento')) { // verificamos que haya un archivo comrpobante
                     $file = $request->file('sustento');
                     // $path = Storage::put('comprobantes', $file);
-                    $path = $file->store('asistencia/'.$marcacion->id, 'public'); // Almacenar el archivo en la carpeta public del storage
+                    $path = $file->store('asistencia/' . $marcacion->id, 'public'); // Almacenar el archivo en la carpeta public del storage
                     $marcacion->update(['sustento' => "storage/$path"]);
                 }
             });
@@ -1938,11 +1949,11 @@ class MarcacionController extends Controller
 
         try {
             DB::transaction(function () use ($request, $data) {
-        if (! empty($data['marcacion_id'])) {
-            $marcacion = Marcacion::where('id', $data['marcacion_id'])
-                ->where('empleado_id', $data['empleado_id'])
-                ->whereDate('fecha', $data['fecha'])
-                ->firstOrFail();
+                if (! empty($data['marcacion_id'])) {
+                    $marcacion = Marcacion::where('id', $data['marcacion_id'])
+                        ->where('empleado_id', $data['empleado_id'])
+                        ->whereDate('fecha', $data['fecha'])
+                        ->firstOrFail();
                 } else {
                     $horario = Horario::where('empleado_id', $data['empleado_id'])
                         ->whereDate('fecha', $data['fecha'])
@@ -1965,7 +1976,7 @@ class MarcacionController extends Controller
                 }
 
                 $file = $request->file('sustento');
-                $path = $file->store('asistencia/'.$marcacion->id, 'public');
+                $path = $file->store('asistencia/' . $marcacion->id, 'public');
 
                 $marcacion->update([
                     'sustento' => "storage/$path",
@@ -1998,7 +2009,7 @@ class MarcacionController extends Controller
                 $horarios = Horario::whereIn('empleado_id', $dnis->values())
                     ->whereBetween('fecha', [$data['fecha'], now()->toDateString()])
                     ->get()
-                    ->keyBy(fn ($h) => $h->fecha->format('Y-m-d').'-'.$h->empleado_id);
+                    ->keyBy(fn($h) => $h->fecha->format('Y-m-d') . '-' . $h->empleado_id);
 
                 // 1. Recolectamos TODAS las marcas de los relojes involucrados
                 $todasLasMarcasRaw = Zktimems::whereIn('tarjeta', $dnis->keys())
@@ -2014,14 +2025,14 @@ class MarcacionController extends Controller
                     $empleadoId = $dnis->get($item->tarjeta);
                     $f = \Carbon\Carbon::parse($item->fecha);
                     $fechaLogica = ($item->hora < '05:00:00') ? $f->subDay()->format('Y-m-d') : $f->format('Y-m-d');
-                    $key = $fechaLogica.'-'.$empleadoId;
+                    $key = $fechaLogica . '-' . $empleadoId;
                     $grupos[$key][] = $item->hora;
                 }
 
                 // 3. Procesamos cada grupo con l贸gica antibug
                 foreach ($grupos as $key => $horasArray) {
                     $partes = explode('-', $key);
-                    $fechaLogica = $partes[0].'-'.$partes[1].'-'.$partes[2];
+                    $fechaLogica = $partes[0] . '-' . $partes[1] . '-' . $partes[2];
                     $empleadoId = end($partes);
 
                     if ($fechaLogica < '2026-04-23') {
@@ -2029,8 +2040,8 @@ class MarcacionController extends Controller
                     }
 
                     $marcas = collect($horasArray)->unique()->sort()->values();
-                    $madrugada = $marcas->filter(fn ($h) => $h < '05:00:00')->values();
-                    $tarde = $marcas->filter(fn ($h) => $h >= '05:00:00')->values();
+                    $madrugada = $marcas->filter(fn($h) => $h < '05:00:00')->values();
+                    $tarde = $marcas->filter(fn($h) => $h >= '05:00:00')->values();
 
                     $ingreso = null;
                     $salida = null;

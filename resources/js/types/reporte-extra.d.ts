@@ -33,5 +33,22 @@ export interface ReporteExtra{
     }
     horas: number;
     extra: number;
+    feriado?: string;
+    feriado_minutos?: number;
     estado: string;
+}
+
+export interface FeriadoUsado {
+    empleado_id: number;
+    apellidos: string;
+    nombres: string;
+    dni: string;
+    area: string;
+    jornada: string;
+    fecha_he: string;
+    extra_restante: string;
+    extra_consumido: string;
+    destino_compensacion: string;
+    fecha_uso: string;
+    fecha_edicion?: string;
 }

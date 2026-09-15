@@ -961,6 +961,7 @@ class ReporteController extends Controller
             'fechaFin' => 'nullable|date|after_or_equal:fechaInicio',
             'modalidad' => 'nullable|integer',
             'area' => 'nullable|integer|exists:areas,id',
+            'seccion' => 'nullable|string|in:pendientesHE,revisionHE,pendientesFE,revisionFE',
         ]);
 
         $user = $request->user();
@@ -1040,7 +1041,7 @@ class ReporteController extends Controller
         */
 
         $tieneFiltrosCompletos =
-            ! empty($filters['empresa'])
+            !empty($filters['empresa'])
             && ! empty($filters['fechaInicio'])
             && ! empty($filters['fechaFin']);
 
@@ -1049,23 +1050,40 @@ class ReporteController extends Controller
                 'filters' => $filters,
                 'empresas' => $empresas,
                 'encargados' => $encargados,
-                'pendientes' => [],
-                'revision' => [],
+                'pendientesHE' => [],
+                'revisionHE' => [],
+                'pendientesFE' => [],
+                'revisionFE' => [],
                 'aprobados' => [],
                 'areas' => $areas,
                 'csrf_token' => csrf_token(),
             ]);
         }
 
+        $seccion = $filters['seccion'] ?? 'pendientesHE';
+
+        $datos = str_ends_with($seccion, 'FE')
+            ? $this->obtenerReporteFE($filters, $user)
+            : $this->obtenerReporteHE($filters, $user);
+
+        return Inertia::render('reportes/extra/index', [
+            'filters' => $filters,
+            'empresas' => $empresas,
+            'encargados' => $encargados,
+            'pendientesHE' => $datos['pendientesHE'],
+            'revisionHE' => $datos['revisionHE'],
+            'pendientesFE' => $datos['pendientesFE'],
+            'revisionFE' => $datos['revisionFE'],
+            'aprobados' => $datos['aprobados'],
+            'areas' => $areas,
+            'csrf_token' => csrf_token(),
+        ]);
+    }
+
+    private function obtenerReporteHE(array $filters, User $user): array
+    {
         $fechaInicio = $filters['fechaInicio'];
         $fechaFin = $filters['fechaFin'];
-
-        /*
-        |--------------------------------------------------------------------------
-        | Obtener empleados y solamente las columnas necesarias
-        |--------------------------------------------------------------------------
-        */
-
         $empleados = Empleado::query()
             ->when(
                 $filters['encargado'] ?? null,
@@ -1378,18 +1396,153 @@ class ReporteController extends Controller
             }
         }
 
-        return Inertia::render('reportes/extra/index', [
-            'filters' => $filters,
-            'empresas' => $empresas,
-            'encargados' => $encargados,
-            'pendientes' => $pendientes,
-            'revision' => $extraUsado,
+        return [
+            'pendientesHE' => $pendientes,
+            'revisionHE' => $extraUsado,
+            'pendientesFE' => collect(),
+            'revisionFE' => collect(),
             'aprobados' => $aprobados,
-            'areas' => $areas,
-            'csrf_token' => csrf_token(),
-        ]);
+        ];
     }
 
+    private function obtenerReporteFE(array $filters, User $user): array
+    {
+        $fechaInicio = $filters['fechaInicio'];
+        $fechaFin = $filters['fechaFin'];
+
+        $empleados = Empleado::query()
+            ->when(
+                $filters['encargado'] ?? null,
+                fn($query, $encargadoId) => $query->where('jefe_id', $encargadoId)
+            )
+            ->when(
+                empty($filters['encargado'])
+                    && $user->rol_id == 4
+                    && $user->id !== 73,
+                fn($query) => $query->where('jefe_id', $user->empleado_id)
+            )
+            ->when(
+                $filters['modalidad'] ?? null,
+                fn($query, $modalidadId) => $query->where('jornada_id', $modalidadId)
+            )
+            ->when(
+                $filters['area'] ?? null,
+                fn($query, $areaId) => $query->where('area_id', $areaId)
+            )
+            ->where(function ($query) use ($filters, $user) {
+                $empresaSeleccionada = $filters['empresa'] ?? null;
+
+                if ($user->name === 'ANGELES TERRONES MILUSKA') {
+                    $empresasPermitidas = [4, 10, 11];
+                    $query->whereIn(
+                        'empresa_id',
+                        in_array($empresaSeleccionada, $empresasPermitidas, true)
+                            ? [$empresaSeleccionada]
+                            : $empresasPermitidas
+                    );
+                    return;
+                }
+
+                if ($user->id === 73) {
+                    $empresasPermitidas = [1, 5];
+                    $query->whereIn(
+                        'empresa_id',
+                        in_array($empresaSeleccionada, $empresasPermitidas, true)
+                            ? [$empresaSeleccionada]
+                            : $empresasPermitidas
+                    );
+                    return;
+                }
+
+                $query->where('empresa_id', $empresaSeleccionada);
+            })
+            ->whereNull('fecha_cese')
+            ->select([
+                'id',
+                'dni',
+                'nombres',
+                'apellidos',
+                'area_id',
+                'jornada_id',
+            ])
+            ->with([
+                'area:id,nombre',
+                'jornada:id,nombre',
+                'horarios' => fn($query) => $query
+                    ->select(['id', 'empleado_id', 'fecha', 'estado', 'feriado'])
+                    ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+                    ->where('estado', 'F')
+                    ->whereNotNull('feriado')
+                    ->whereRaw("TIME_TO_SEC(feriado) > 0"),
+            ])
+            ->orderBy('apellidos')
+            ->get();
+
+
+
+
+
+            $pendientesFE = $empleados->map(function ($empleado) {
+            $totalMinutos = $empleado->horarios->sum(function ($horario) {
+                $feriado = $horario->getRawOriginal('feriado');
+
+                if (! $feriado) {
+                    return 0;
+                }
+
+                [$horas, $minutos, $segundos] = array_pad(
+                    explode(':', $feriado),
+                    3,
+                    0
+                );
+
+                return ((int) $horas * 60) + (int) $minutos;
+            });
+
+            if ($totalMinutos <= 0) {
+                return null;
+            }
+
+            return [
+                'empleado' => [
+                    'id' => $empleado->id,
+                    'dni' => $empleado->dni,
+                    'nombres' => $empleado->nombres,
+                    'apellidos' => $empleado->apellidos,
+                    'area' => [
+                        'nombre' => $empleado->area->nombre ?? 'N/A',
+                    ],
+                    'jornada' => [
+                        'nombre' => $empleado->jornada->nombre ?? 'N/A',
+                    ],
+                ],
+                'feriado' => sprintf(
+                    '%02d:%02d:00',
+                    intdiv($totalMinutos, 60),
+                    $totalMinutos % 60
+                ),
+                'feriado_minutos' => $totalMinutos,
+            ];
+        })->filter()->values();
+
+        $empleadoIds = $empleados->pluck('id');
+
+        $revisionFE = ReporteHeConsumida::query()
+            ->whereIn('empleado_id', $empleadoIds)
+            ->whereBetween('fecha_uso', [$fechaInicio, $fechaFin])
+            ->where('destino_compensacion', 'like', '%FERIADO%')
+            ->orderBy('apellidos')
+            ->orderBy('id')
+            ->get();
+
+        return [
+            'pendientesHE' => collect(),
+            'revisionHE' => collect(),
+            'pendientesFE' => $pendientesFE,
+            'revisionFE' => $revisionFE,
+            'aprobados' => collect(),
+        ];
+    }
     public function extraDetalle(Request $request)
     {
         $data = $request->validate([
