@@ -469,71 +469,9 @@ class MarcacionController extends Controller
                     'motivo' => $data['motivo'],
                 ]);
 
-                $horarios = Horario::where('empleado_id', $marcacion->empleado_id)
-                    ->whereNotNull('extra')
-                    ->get();
-
-                if ($horarios->count() > 0) {
-                    $horarioExtra = Horario::where('fecha', $marcacion->fecha)
-                        ->where('empleado_id', $marcacion->empleado_id)
-                        ->first();
-
-                    if (! $horarioExtra || ! $horarioExtra->salida || ! $marcacion->salida) {
-                        return;
-                    }
-
-                    // ?? FIX: Usar solo formato de fecha Y-m-d
-                    $fechaSolo = Carbon::parse($marcacion->fecha)->format('Y-m-d');
-
-                    // Extraer solo la hora
-                    $horaSalidaProgramada = is_string($horarioExtra->salida)
-                        ? $horarioExtra->salida
-                        : $horarioExtra->salida->format('H:i:s');
-
-                    $horaSalidaReal = is_string($marcacion->salida)
-                        ? $marcacion->salida
-                        : $marcacion->salida->format('H:i:s');
-
-                    $salidaProgramada = Carbon::parse($fechaSolo.' '.$horaSalidaProgramada);
-                    $salidaReal = Carbon::parse($fechaSolo.' '.$horaSalidaReal);
-
-                    // Ajustar si cruza medianoche
-                    if ($salidaReal->lt($salidaProgramada)) {
-                        $salidaReal->addDay();
-                    }
-
-                    $marcacionExtra = $salidaProgramada->diffInMinutes($salidaReal);
-
-                    foreach ($horarios as $horario) {
-                        if ($horario->extra) {
-                            $partesExtra = explode(':', $horario->extra);
-                            $minutosExtra = ((int) $partesExtra[0] * 60) + (int) $partesExtra[1];
-
-                            if ($minutosExtra > $marcacionExtra) {
-                                $nuevoExtra = $minutosExtra - $marcacionExtra;
-                                $horario->extra = sprintf('%02d:%02d:00', floor($nuevoExtra / 60), $nuevoExtra % 60);
-                                $horario->save();
-                                break;
-                            } else {
-                                $marcacionExtra -= $minutosExtra;
-                                $horario->extra = null;
-                                $horario->save();
-                            }
-                        }
-                    }
-
-                    if ($marcacionExtra > 0) {
-                        $ultimoHorario = $horarios->last();
-                        if ($ultimoHorario && $ultimoHorario->extra) {
-                            $partesExtra = explode(':', $ultimoHorario->extra);
-                            $minutosExtra = ((int) $partesExtra[0] * 60) + (int) $partesExtra[1];
-
-                            $nuevoExtra = max(0, $minutosExtra - $marcacionExtra);
-                            $ultimoHorario->extra = sprintf('%02d:%02d:00', floor($nuevoExtra / 60), $nuevoExtra % 60);
-                            $ultimoHorario->save();
-                        }
-                    }
-                }
+                // Crear o completar una marcacion no consume una bolsa de HE.
+                // Los saldos solo cambian desde una compensacion explicita,
+                // donde tambien se registra el consumo y su destino.
             });
         } catch (Exception $e) {
             return back()->withErrors(['message' => $e->getMessage()]);
@@ -554,7 +492,9 @@ class MarcacionController extends Controller
                     return $this->updateModoCompensarFeriado($data, $marcacione);
 
                 case 'compensarDia':
-                    return $this->updateModoCompensarDia($data, $marcacione);
+                    return DB::transaction(
+                        fn () => $this->updateModoCompensarDia($data, $marcacione)
+                    );
 
                 case 'compensarDiaFeriado':
                     return $this->compensarDiaCompletoFeriado($data, $marcacione);
@@ -596,26 +536,35 @@ class MarcacionController extends Controller
                 $idBolsa = $data['extraSeleccionada'] ?? null;
 
                 if ($idBolsa) {
-                    $horarioFuente = Horario::where('id', $idBolsa)
+                    $horarioFuente = Horario::query()
+                        ->where('id', $idBolsa)
                         ->where('empleado_id', $marcacione->empleado_id)
+                        ->whereDate('fecha', '>=', $inicioAnio)
+                        ->whereRaw('TIME_TO_SEC(extra) > 0')
+                        ->whereExists(function ($query) {
+                            $query->selectRaw('1')
+                                ->from('marcacions as m')
+                                ->whereColumn('m.empleado_id', 'horarios.empleado_id')
+                                ->whereColumn('m.fecha', 'horarios.fecha')
+                                ->where('m.estado_horas_extra', 1);
+                        })
+                        ->lockForUpdate()
                         ->first();
                 } else {
-                    $fuente = \DB::table('horarios as h')
-                        ->join('marcacions as m', function ($join) {
-                            $join->on('m.empleado_id', '=', 'h.empleado_id')
-                                ->on('m.fecha', '=', 'h.fecha');
+                    $horarioFuente = Horario::query()
+                        ->where('empleado_id', $marcacione->empleado_id)
+                        ->whereDate('fecha', '>=', $inicioAnio)
+                        ->whereRaw('TIME_TO_SEC(extra) > 0')
+                        ->whereExists(function ($query) {
+                            $query->selectRaw('1')
+                                ->from('marcacions as m')
+                                ->whereColumn('m.empleado_id', 'horarios.empleado_id')
+                                ->whereColumn('m.fecha', 'horarios.fecha')
+                                ->where('m.estado_horas_extra', 1);
                         })
-                        ->where('h.empleado_id', $marcacione->empleado_id)
-                        ->where('m.estado_horas_extra', 1)
-                        ->whereDate('h.fecha', '>=', $inicioAnio)
-                        ->whereRaw('TIME_TO_SEC(h.extra) > 0')
-                        ->orderBy('h.fecha', 'asc')
-                        ->select('h.id')
+                        ->orderBy('fecha', 'asc')
+                        ->lockForUpdate()
                         ->first();
-
-                    $horarioFuente = $fuente
-                        ? Horario::find($fuente->id)
-                        : null;
                 }
             }
 
@@ -1380,18 +1329,20 @@ class MarcacionController extends Controller
                     }
                 } else {
 
-                    $extras = \DB::table('marcacions as m')
-                        ->join('horarios as h', function ($join) {
-                            $join->on('h.fecha', '=', 'm.fecha')
-                                ->on('h.empleado_id', '=', 'm.empleado_id');
+                    $extras = \DB::table('horarios as h')
+                        ->where('h.empleado_id', $empleado->id)
+                        ->whereRaw('TIME_TO_SEC(h.extra) > 0')
+                        ->whereBetween('h.fecha', [$inicioAnio, $finAnio])
+                        ->whereExists(function ($query) {
+                            $query->selectRaw('1')
+                                ->from('marcacions as m')
+                                ->whereColumn('m.fecha', 'h.fecha')
+                                ->whereColumn('m.empleado_id', 'h.empleado_id')
+                                ->where('m.estado_horas_extra', 1);
                         })
-                        ->where('m.empleado_id', $empleado->id)
-                        ->where('m.estado_horas_extra', 1)
-                        ->whereNotNull('h.extra')
-                        ->where('h.extra', '!=', '00:00:00')
-                        ->whereBetween('m.fecha', [$inicioAnio, $finAnio])
                         ->select('h.id', 'h.extra as extra_db', 'h.extra_consumido', 'h.fecha')
-                        ->orderBy('m.fecha', 'asc')
+                        ->orderBy('h.fecha', 'asc')
+                        ->lockForUpdate()
                         ->get();
 
                     foreach ($extras as $e) {
@@ -1420,15 +1371,30 @@ class MarcacionController extends Controller
                         $m_sobra = $sobrante_en_registro % 60;
                         $extra_formateado = sprintf('%02d:%02d:00', $h_sobra, $m_sobra);
 
-                        // --- FORMATEO PARA EL "EXTRA_CONSUMIDO" (lo que usaste) ---
-                        $h_usado = floor($a_consumir / 60);
-                        $m_usado = $a_consumir % 60;
-                        $consumido_formateado = sprintf('%02d:%02d:00', $h_usado, $m_usado);
+                        $consumidoAnterior = $e->extra_consumido
+                            ? Carbon::parse($e->extra_consumido)
+                            : null;
+                        $minutosConsumidosAcumulados = $a_consumir
+                            + ($consumidoAnterior
+                                ? ($consumidoAnterior->hour * 60) + $consumidoAnterior->minute
+                                : 0);
+                        $consumido_acumulado = sprintf(
+                            '%02d:%02d:00',
+                            intdiv($minutosConsumidosAcumulados, 60),
+                            $minutosConsumidosAcumulados % 60
+                        );
+                        $consumido_movimiento = sprintf(
+                            '%02d:%02d:00',
+                            intdiv($a_consumir, 60),
+                            $a_consumir % 60
+                        );
 
                         \DB::table('horarios')->where('id', $e->id)->update([
                             'extra' => $extra_formateado,
-                            'extra_consumido' => $consumido_formateado,
+                            'extra_consumido' => $consumido_acumulado,
                             'destino_compensacion' => 'Compensa total del dia : '.$fecha,
+                            'fecha_compensacion' => $fecha,
+                            'calculo_manual' => 1,
                         ]);
 
                         // actualizar las h.e
@@ -1454,7 +1420,7 @@ class MarcacionController extends Controller
                             'jornada' => $jornada->nombre ?? 'N/A',
 
                             'fecha_he' => \Carbon\Carbon::parse($e->fecha)->format('Y-m-d'),
-                            'extra_consumido' => $consumido_formateado,
+                            'extra_consumido' => $consumido_movimiento,
                             'extra_restante' => $extra_formateado,
                             'destino_compensacion' => 'Compensa total del dia: '.$fecha,
                             'fecha_uso' => $fecha, // <-- CORREGIDO: ahora es una fecha
@@ -1604,16 +1570,20 @@ class MarcacionController extends Controller
         $inicioAnio = \Carbon\Carbon::now()->startOfYear()->toDateString();
         $finAnio = \Carbon\Carbon::now()->endOfYear()->toDateString();
 
-        $extras = \DB::table('marcacions as m')
-            ->join('horarios as h', function ($join) {
-                $join->on('h.fecha', '=', 'm.fecha')
-                    ->on('h.empleado_id', '=', 'm.empleado_id');
-            })
-            ->where('m.empleado_id', $empleadoId)
-            ->where('m.estado_horas_extra', 1)
+        // La bolsa vive en horarios. Usamos EXISTS para no sumar dos veces un
+        // horario cuando existen marcaciones duplicadas para la misma fecha.
+        $extras = \DB::table('horarios as h')
+            ->where('h.empleado_id', $empleadoId)
             ->whereNotNull('h.extra')
-            ->where('h.extra', '!=', '00:00:00')
-            ->whereBetween('m.fecha', [$inicioAnio, $finAnio])
+            ->whereRaw('TIME_TO_SEC(h.extra) > 0')
+            ->whereBetween('h.fecha', [$inicioAnio, $finAnio])
+            ->whereExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('marcacions as m')
+                    ->whereColumn('m.fecha', 'h.fecha')
+                    ->whereColumn('m.empleado_id', 'h.empleado_id')
+                    ->where('m.estado_horas_extra', 1);
+            })
             ->select('h.extra as extra_db')
             ->get();
 
@@ -1671,98 +1641,88 @@ class MarcacionController extends Controller
         $inicio = microtime(true);
 
         $request->validate([
-            'empresa' => 'required|integer',
+            'empresa' => 'required|integer|exists:empresas,id',
             'fechaInicio' => 'required|date',
-            'fechaFin' => 'required|date',
+            'fechaFin' => 'required|date|after_or_equal:fechaInicio',
         ]);
 
-        $empresaId = $request->empresa;
+        $empresaId = (int) $request->empresa;
         $fechaInicio = $request->fechaInicio;
         $fechaFin = $request->fechaFin;
-        // $ejecutadoPor = auth()->user()->name;
+        $actualizados = 0;
 
-        // 1. Contamos el total de empleados activos para el log inicial
-        $totalEmpleados = Empleado::where('empresa_id', $empresaId)
-            ->whereNull('fecha_cese')
-            ->count();
+        Horario::query()
+            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            ->where('estado', 'L')
+            ->whereNotNull('ingreso')
+            ->whereNotNull('salida')
+            ->whereHas('empleado', fn ($query) => $query
+                ->where('empresa_id', $empresaId)
+                ->whereNull('fecha_cese'))
+            ->chunkById(100, function ($horarios) use ($fechaInicio, $fechaFin, &$actualizados) {
+                $empleadoIds = $horarios->pluck('empleado_id')->unique();
 
-        \Log::info('INICIO PROCESO MASIVO HE', [
-            // 'usuario' => $ejecutadoPor,
-            'empresa_id' => $empresaId,
-            'total_empleados_activos' => $totalEmpleados,
-            'rango' => "$fechaInicio al $fechaFin",
-        ]);
-
-        // 2. Filtramos empleados: que pertenezcan a la empresa Y NO estén cesados
-        Empleado::where('empresa_id', $empresaId)
-            ->whereNull('fecha_cese')
-            ->chunkById(50, function ($empleados) use ($fechaInicio, $fechaFin) {
-
-                $empleadoIds = $empleados->pluck('id');
-
-                // 3. Traemos horarios: Solo estado 'L' (Laboral) y que tengan hora de salida programada
-                $todosLosHorarios = Horario::whereIn('empleado_id', $empleadoIds)
+                $marcaciones = Marcacion::query()
+                    ->whereIn('empleado_id', $empleadoIds)
                     ->whereBetween('fecha', [$fechaInicio, $fechaFin])
-                    ->where('estado', 'L')
-                    ->whereNotNull('salida') // Validamos que exista hora programada
-                    ->whereNull('calculo_manual') // Regla de oro: no tocar lo manual
+                    ->whereNotNull('ingreso')
+                    ->whereNotNull('salida')
                     ->get()
-                    ->groupBy('empleado_id');
+                    ->groupBy(fn ($marcacion) => $marcacion->empleado_id.'_'.Carbon::parse($marcacion->fecha)->format('Y-m-d'));
 
-                // 4. Traemos marcaciones
-                $todasLasMarcaciones = Marcacion::whereIn('empleado_id', $empleadoIds)
-                    ->whereBetween('fecha', [$fechaInicio, $fechaFin])
-                    ->whereNotNull('salida') // Validamos que exista marcación de salida real
-                    ->get()
-                    ->groupBy(function ($item) {
-                        return $item->empleado_id.'_'.$item->fecha;
-                    });
+                foreach ($horarios as $horario) {
+                    $fecha = Carbon::parse($horario->fecha)->format('Y-m-d');
+                    $grupo = $marcaciones->get($horario->empleado_id.'_'.$fecha, collect());
 
-                foreach ($empleados as $empleado) {
-
-                    \Log::info('Inicio del for each para el calculo');
-
-                    $horariosEmpleado = $todosLosHorarios->get($empleado->id, []);
-
-                    foreach ($horariosEmpleado as $horario) {
-                        $key = $empleado->id.'_'.$horario->fecha;
-                        $marcacion = $todasLasMarcaciones->get($key)?->first();
-
-                        // Solo entramos si existe la marcación (la validación de salida real ya se hizo en el query)
-                        if ($marcacion) {
-                            $h_salida = Carbon::parse($horario->salida);
-                            $m_salida = Carbon::parse($marcacion->salida);
-
-                            $extraMinutos = max(0, $h_salida->diffInMinutes($m_salida, false));
-                            $extraTime = gmdate('H:i:s', $extraMinutos * 60);
-
-                            $horario->update([
-                                'extra' => $extraTime,
-                                'calculo_manual' => 1,
-                                // 'estado' => 'Calculado Automat',
-                            ]);
-
-                            \Log::info('HE Calculada', [
-                                'fecha' => $horario->fecha,
-                                'trabajador' => trim("{$empleado->apellidos} {$empleado->nombres}"),
-                                'prog_salida' => $h_salida->toTimeString(),
-                                'real_salida' => $m_salida->toTimeString(),
-                                'resultado_extra' => $extraTime,
-                                // 'ejecutado_por' => $ejecutadoPor,
-                            ]);
-                        }
+                    // Estado 2: ya fue enviado al permiso 20.
+                    // Estado 1: ya fue aprobado y h.extra es saldo consumible.
+                    // Ninguno de los dos puede ser recalculado.
+                    if ($grupo->contains(fn ($marcacion) => in_array((int) $marcacion->estado_horas_extra, [1, 2], true))) {
+                        continue;
                     }
+
+                    $marcacion = $grupo
+                        ->filter(fn ($item) => $item->estado_horas_extra === null || (int) $item->estado_horas_extra === 0)
+                        ->sortByDesc('id')
+                        ->first();
+
+                    if (! $marcacion) {
+                        continue;
+                    }
+
+                    $ingresoProgramado = Carbon::parse($fecha.' '.$horario->getRawOriginal('ingreso'));
+                    $salidaProgramada = Carbon::parse($fecha.' '.$horario->getRawOriginal('salida'));
+                    $ingresoReal = Carbon::parse($fecha.' '.$marcacion->getRawOriginal('ingreso'));
+                    $salidaReal = Carbon::parse($fecha.' '.$marcacion->getRawOriginal('salida'));
+
+                    if ($salidaProgramada->lt($ingresoProgramado)) {
+                        $salidaProgramada->addDay();
+                    }
+
+                    if ($salidaReal->lt($ingresoReal)) {
+                        $salidaReal->addDay();
+                    }
+
+                    $minutosAnticipados = max(0, $ingresoReal->diffInMinutes($ingresoProgramado, false));
+                    $minutosSalida = max(0, $salidaProgramada->diffInMinutes($salidaReal, false));
+                    $minutosPendientes = $minutosAnticipados + $minutosSalida;
+
+                    $horario->update([
+                        'extra' => sprintf('%02d:%02d:00', intdiv($minutosPendientes, 60), $minutosPendientes % 60),
+                        // 0 = cálculo pendiente; el permiso 20 lo cambia a 1.
+                        'calculo_manual' => 0,
+                    ]);
+
+                    $actualizados++;
                 }
             });
 
-        $fin = microtime(true);
-        $tiempo = round($fin - $inicio, 2);
-        \Log::info('Recálculo completado exitosamente', [
-            'tiempo_total_segundos' => $tiempo,
-            'empresa' => $empresaId,
-        ]);
+        $tiempo = round(microtime(true) - $inicio, 2);
 
-        return back()->with('message', "Proceso completado en {$tiempo}s para {$totalEmpleados} empleados.");
+        return back()->with(
+            'message',
+            "HE pendientes recalculadas: {$actualizados} horario(s) en {$tiempo}s. Las solicitadas y aprobadas no fueron modificadas."
+        );
     }
 
     public function recalcularFeriados(Request $request)

@@ -80,10 +80,8 @@ class ProcesarExtrasMasivo extends Command
                     'anticipado' => $formatoAnticipado,
                 ];
 
-                // Solo tocamos EXTRA si el candado está abierto (0)
-                if ((int) $horario->calculo_manual === 0) {
-                    $updateData['extra'] = sprintf('%02d:%02d:00', floor($extra / 60), $extra % 60);
-                }
+                // Este proceso recalcula métricas de asistencia, no la bolsa de
+                // HE aprobada. horarios.extra solo cambia al aprobar o consumir.
 
                 // UPDATE DIRECTO A LA TABLA (Ahorra muchísima RAM)
                 \DB::table('horarios')->where('id', $horario->id)->update($updateData);

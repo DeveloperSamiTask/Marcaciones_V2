@@ -428,6 +428,9 @@ class AsistenciaController extends Controller
 
     public function updateHorasExtra(Request $request, AsistenciaDetalle $asistenciaDetalle) // se envia para a validacion el estado es 2 (enviado)
     {
+        $request->validate([
+            'extra' => ['required', 'date_format:H:i'],
+        ]);
 
         try {
             DB::transaction(function () use ($request, $asistenciaDetalle) {
@@ -441,7 +444,12 @@ class AsistenciaController extends Controller
                     ->where('estado', '!=', 2); // que no este rechazado
 
                 if (! $permisoExistente->exists()) { // se crea el permiso si no existe
-                    Horario::where('empleado_id', $asistenciaDetalle->empleado_id)->whereDate('fecha', $asistenciaDetalle->fecha)->update(['extra' => $request->extra]); // horas extra enviado para aprobacion
+                    Horario::where('empleado_id', $asistenciaDetalle->empleado_id)
+                        ->whereDate('fecha', $asistenciaDetalle->fecha)
+                        ->update([
+                            'extra' => $request->extra.':00',
+                            'calculo_manual' => 0,
+                        ]); // HE solicitada; todavía no es saldo consumible
                     Permiso::create([ // creamos el permiso para poder autorizar o rechazar el cambio del horario
                         'empleado_id' => $asistenciaDetalle->empleado_id,
                         'tipo_id' => $tipoPermiso->id,

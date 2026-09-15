@@ -18,7 +18,7 @@ import DownloadMarcacion from './download';
 import { DataTable, DataTableRef } from './data-table';
 import PullMarcacion from './pull';
 import { Card, CardContent } from '@/components/ui/card';
-import { RecalcularButton } from './recalcular-button'; // Agregar import
+import { RecalcularButton } from './recalcular-button';
 import {RecalcularFeriadosButton} from './recalcularFeriadosButton';
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -178,8 +178,7 @@ export default function IndexMarcacion({ marcaciones, empresas, encargados, filt
                                                 fechaInicio={dateRange?.from?.toISOString().split('T')[0]}
                                                 fechaFin={dateRange?.to?.toISOString().split('T')[0]}
                                                 disabled={isFiltering}
-                                                empresas={empresas} // <--- ¡IMPORTANTE!
-                                            // encargados={encargados}
+                                                empresas={empresas}
                                             />
                                         )}
                                         {auth.user.rol_id === 1 && (

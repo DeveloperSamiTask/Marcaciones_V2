@@ -21,8 +21,6 @@ class Horario extends Model
         'destino_compensacion',
         'fecha_compensacion',
         'extra_consumido',
-        'aprobado_93h',
-
         'feriado',
         'feriado_consumido',
         'calculo_manual_feriado',
@@ -54,3 +52,4 @@ class Horario extends Model
         return $this->hasMany(Permiso::class, 'empleado_id', 'empleado_id');
     }
 }
+

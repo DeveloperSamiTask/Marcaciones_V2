@@ -755,6 +755,8 @@ class HorarioController extends Controller
                 'pt_encontrados' => $empleadosPT->toArray(),
             ]);
 
+            $advertencias93h = [];
+
             foreach ($empleadosPT as $empId) {
                 $fechaRef = Carbon::parse($entries[0]['fecha']);
                 $mes = $fechaRef->month;
@@ -818,13 +820,29 @@ class HorarioController extends Controller
                         $excedente,
                         $entriesEmpleado
                     );
+
+                    $empleadoPt = Empleado::find($empId);
+                    $nombreEmpleado = $empleadoPt
+                        ? trim("{$empleadoPt->apellidos} {$empleadoPt->nombres}")
+                        : "Empleado {$empId}";
+
+                    $advertencias93h[] = $nombreEmpleado.' supera las 93h mensuales ('.round($minutosGuardados / 60, 2).'h).';
                 }
             }
             // ----------- logica de excedente de 93h
 
-            \Log::info('--- FIN PROCESAMIENTO ---', ['insertados' => $contadorProcesados]);
+            \Log::info('--- FIN PROCESAMIENTO ---', [
+                'insertados' => $contadorProcesados,
+                'advertencias_93h' => count($advertencias93h),
+            ]);
 
-            return redirect()->back()->with('success', "Se han procesado {$contadorProcesados} registros correctamente.");
+            $respuesta = redirect()->back()->with('success', "Se han procesado {$contadorProcesados} registros correctamente.");
+
+            if (! empty($advertencias93h)) {
+                $respuesta->with('warning', 'Advertencia 93h PT: '.implode(' ', $advertencias93h));
+            }
+
+            return $respuesta;
         });
     }
 
@@ -860,16 +878,7 @@ class HorarioController extends Controller
             'updated_at' => now(),
         ]);
 
-        DB::table('horarios')
-            ->where('empleado_id', $empleadoId)
-            ->whereBetween('fecha', [
-                $inicioSemana->toDateString(),
-                $finSemana->toDateString(),
-            ])
-            ->update([
-                'aprobado_93h' => 0,
-                'updated_at' => now(),
-            ]);
+
 
         $excedencia = \App\Models\ExcedenciaPt::where('empleado_id', $empleadoId)
             ->where('semana_inicio', $inicioSemana->toDateString())
@@ -1663,8 +1672,10 @@ class HorarioController extends Controller
                     return;
                 }
 
+                // Editar la programacion no debe borrar ni reemplazar la bolsa
+                // de HE aprobada. Ese saldo solo cambia al aprobar o compensar.
+                unset($data['extras']);
                 $horario->update($data);
-                $horario->update(['extra' => $data['estado'] == 'L' ? $data['extras'] : null]);
 
                 if ($data['estado'] != 'L') {
 
@@ -1745,3 +1756,4 @@ class HorarioController extends Controller
         }
     }
 }
+

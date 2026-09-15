@@ -23,7 +23,10 @@ interface DetalleExtraProps {
 
 export default function DetalleHorasExtraModal({ empleadoId, fechaInicio, fechaFin }: DetalleExtraProps) {
     const [loading, setLoading] = useState(false);
-    const [data, setData] = useState<{ empleado: string, detalle: any[] } | null>(null);
+    const [data, setData] = useState<{
+        empleado: { nombre: string; dni: string; area: string };
+        detalle: any[];
+    } | null>(null);
 
     // 1. NUEVO ESTADO: Para controlar qué filtro mostrar (todos, aprobados o pendientes)
     const [filtro, setFiltro] = useState<'todos' | 'aprobados' | 'pendientes'>('todos');
@@ -34,6 +37,7 @@ export default function DetalleHorasExtraModal({ empleadoId, fechaInicio, fechaF
             return;
         }
 
+        setData(null);
         setLoading(true);
         try {
             const url = route('reportes.extraDetalle', {
@@ -42,7 +46,10 @@ export default function DetalleHorasExtraModal({ empleadoId, fechaInicio, fechaF
                 fechaFin
             });
 
-            const response = await fetch(url);
+            const response = await fetch(url, {
+                cache: 'no-store',
+                headers: { Accept: 'application/json' },
+            });
 
             // Si el servidor responde pero con error (ej. 500), fetch no cae al catch solo
             if (!response.ok) {
@@ -104,7 +111,7 @@ export default function DetalleHorasExtraModal({ empleadoId, fechaInicio, fechaF
                     </DialogTitle>
                     {data && (
                         <p className="text-sm text-muted-foreground uppercase font-semibold">
-                            {data?.empleado.nombres}
+                            {data.empleado.nombre}
                         </p>
                     )}
                     <div className="flex gap-2 mt-4">

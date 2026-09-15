@@ -101,7 +101,7 @@ class ReporteController extends Controller
 
             // EMPLEADOS PARA USUARIOS NORMALES
             $empleadosQuery = Empleado::where('empresa_id', $request->empresa)
-                ->when($user->rol_id == 4, fn ($q) => $q->where('jefe_id', $user->empleado_id));
+                ->when($user->rol_id == 4, fn($q) => $q->where('jefe_id', $user->empleado_id));
         }
 
         // CONSULTA COMÚN DE EMPLEADOS (EL RESTO DEL CÓDIGO IGUAL)
@@ -112,8 +112,8 @@ class ReporteController extends Controller
             }, 'marcaciones' => function ($q) use ($request) {
                 $q->whereBetween('fecha', [$request->fechaInicio, $request->fechaFin]);
             }])
-            ->when($request->area, fn ($query) => $query->where('area_id', $request->area))
-            ->when($request->jornada, fn ($query) => $query->where('jornada_id', $request->jornada))
+            ->when($request->area, fn($query) => $query->where('area_id', $request->area))
+            ->when($request->jornada, fn($query) => $query->where('jornada_id', $request->jornada))
             ->when($request->fechaFin, function ($query) use ($request) {
                 $query->whereDate('fecha_ingreso', '<=', $request->fechaFin);
             })
@@ -150,7 +150,7 @@ class ReporteController extends Controller
                 $fechasHorarios = $horarios->pluck('fecha');
 
                 return Feriado::whereIn('fecha', $fechasHorarios)
-                    ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $empleadoId))
+                    ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $empleadoId))
                     ->count();
             });
 
@@ -163,8 +163,8 @@ class ReporteController extends Controller
         $lista = $empleados->map(function ($empleado) use ($feriadosPendientes, $inicio, $fin, $solicitudesHEPT, $permisosCompensa) {
 
             $fechaCorte = $empleado->fecha_ingreso > $inicio ? $empleado->fecha_ingreso : $inicio;
-            $empleadoHorarios = $empleado->horarios->filter(fn ($h) => $h->fecha >= $fechaCorte && $h->fecha <= $fin);
-            $empleadoMarcaciones = $empleado->marcaciones->filter(fn ($m) => $m->fecha >= $fechaCorte && $m->fecha <= $fin);
+            $empleadoHorarios = $empleado->horarios->filter(fn($h) => $h->fecha >= $fechaCorte && $h->fecha <= $fin);
+            $empleadoMarcaciones = $empleado->marcaciones->filter(fn($m) => $m->fecha >= $fechaCorte && $m->fecha <= $fin);
 
             $estadosCount = $empleadoHorarios->countBy('estado');
             $fechasProcesadas = [];
@@ -265,8 +265,8 @@ class ReporteController extends Controller
                     $hip = $horario->ingreso->format('H:i');
 
                     if ($hip !== '00:00') {
-                        $ingresoProg = Carbon::parse($fechaBase.' '.$horario->ingreso->format('H:i:s'));
-                        $ingresoReal = Carbon::parse($fechaBase.' '.$marcacion->ingreso->format('H:i:s'));
+                        $ingresoProg = Carbon::parse($fechaBase . ' ' . $horario->ingreso->format('H:i:s'));
+                        $ingresoReal = Carbon::parse($fechaBase . ' ' . $marcacion->ingreso->format('H:i:s'));
 
                         $diffDia = $ingresoProg->diffInMinutes($ingresoReal, false);
 
@@ -342,12 +342,12 @@ class ReporteController extends Controller
 
                         // 1. Normalizar Ingreso al contexto del horario
                         if ($m_ingreso->format('Y-m-d') !== $fechaRealStr) {
-                            $m_ingreso = Carbon::parse($fechaRealStr.' '.$m_ingreso->format('H:i:s'));
+                            $m_ingreso = Carbon::parse($fechaRealStr . ' ' . $m_ingreso->format('H:i:s'));
                         }
 
                         // 2. Preparar Salida Programada (HSP)
                         $solo_hora_salida = Carbon::parse($horario->salida)->format('H:i:s');
-                        $h_salida_prog = Carbon::parse($fechaRealStr.' '.$solo_hora_salida);
+                        $h_salida_prog = Carbon::parse($fechaRealStr . ' ' . $solo_hora_salida);
                         if ($h_salida_prog->hour < 10) {
                             $h_salida_prog->addDay();
                         }
@@ -355,7 +355,7 @@ class ReporteController extends Controller
                         // 3. Normalizar Salida Real (incluyendo ajustes de día)
                         if ($m_salida) {
                             if ($m_salida->format('Y-m-d') !== $fechaRealStr) {
-                                $m_salida = Carbon::parse($fechaRealStr.' '.$m_salida->format('H:i:s'));
+                                $m_salida = Carbon::parse($fechaRealStr . ' ' . $m_salida->format('H:i:s'));
                             }
                             if ($m_salida->hour < 10) {
                                 $m_salida->addDay();
@@ -363,7 +363,7 @@ class ReporteController extends Controller
                         }
 
                         // 4. Definir Ventana Legal (10 PM a 6 AM)
-                        $inicioVentana = Carbon::parse($fechaRealStr.' 22:00:00');
+                        $inicioVentana = Carbon::parse($fechaRealStr . ' 22:00:00');
                         $finVentana = $inicioVentana->copy()->addDay()->setTime(6, 0, 0);
 
                         // 5. Lógica de Cálculo
@@ -417,7 +417,7 @@ class ReporteController extends Controller
                 }
             });
 
-            $compensaDias = $estadosCount->filter(fn ($count, $estado) => in_array($estado, ['C', 'CA', 'CHE']))->sum();
+            $compensaDias = $estadosCount->filter(fn($count, $estado) => in_array($estado, ['C', 'CA', 'CHE']))->sum();
             $compensaDiasCount = 0;
 
             // ----- Excedente
@@ -466,12 +466,12 @@ class ReporteController extends Controller
                 'licencia_maternidad' => $estadosCount->get('LM', 0),
                 'licencia_fallecimiento' => $estadosCount->get('LF', 0),
                 'sin_programacion' => $estadosCount->get('SP', 0),
-                'suspension' => $estadosCount->filter(fn ($count, $estado) => in_array($estado, ['S', 'SN', 'ST', 'SFI']))->sum(),
+                'suspension' => $estadosCount->filter(fn($count, $estado) => in_array($estado, ['S', 'SN', 'ST', 'SFI']))->sum(),
                 'asistencia' => $estadosCount->get('L', 0),
-                'total_pago' => $estadosCount->filter(fn ($count, $estado) => in_array($estado, ['D', 'F', 'M', 'C', 'CA', 'CHE', 'LCG', 'LP', 'LM', 'LF', 'L']))->sum(),
+                'total_pago' => $estadosCount->filter(fn($count, $estado) => in_array($estado, ['D', 'F', 'M', 'C', 'CA', 'CHE', 'LCG', 'LP', 'LM', 'LF', 'L']))->sum(),
                 'total_100' => $empleadoHorarios->count(),
                 'total_dias_trabajados' => $empleadoHorarios->count(),
-                'descuento' => $estadosCount->filter(fn ($count, $estado) => in_array($estado, ['FI', 'FJ', 'LSG', 'S']))->sum(),
+                'descuento' => $estadosCount->filter(fn($count, $estado) => in_array($estado, ['FI', 'FJ', 'LSG', 'S']))->sum(),
                 'tardanza' => $tardanza,
                 'extra_25' => $extra_25,
                 'extra_35' => $extra_35,
@@ -579,7 +579,7 @@ class ReporteController extends Controller
         // =========================
         // 🧾 LOG FINAL (REPORTE OFICIAL)
         // =========================
-		/*
+        /*
 			\Log::info(
             '📅 TOTAL DÍA: '.$horario->fecha.' | '.$empleado->apellidos."\n".
                 json_encode([
@@ -636,14 +636,14 @@ class ReporteController extends Controller
             \Log::info("Fecha: $fecha");
             \Log::info("Estado: {$h->estado}");
 
-			 // ❌ si no hay horarios completos
+            // ❌ si no hay horarios completos
             if (! $h->ingreso || ! $h->salida) {
                 \Log::warning("❌ HORARIOS INCOMPLETOS → ingreso={$h->ingreso} salida={$h->salida}");
 
                 continue;
             }
 
-			// ❌ NO sumar DESCANSOS (00:00-00:00)
+            // ❌ NO sumar DESCANSOS (00:00-00:00)
             if ($h->ingreso->format('H:i') === '00:00' && $h->salida->format('H:i') === '00:00') {
                 \Log::info('⏭ DESCANSO (00:00-00:00) → NO SE SUMA');
 
@@ -699,7 +699,7 @@ class ReporteController extends Controller
         $mm = $totalMinutos % 60;
 
         \Log::info('========== TOTAL FINAL ==========');
-        \Log::info("TOTAL: {$totalMinutos} min → ".sprintf('%02d:%02d', $hh, $mm));
+        \Log::info("TOTAL: {$totalMinutos} min → " . sprintf('%02d:%02d', $hh, $mm));
         \Log::info('=================================');
 
         return $totalMinutos;
@@ -747,7 +747,7 @@ class ReporteController extends Controller
 
         $lista = Suspension::whereHas('empleado', function ($query) use ($request) {
             $query->where('empresa_id', $request->empresa)
-                ->when($request->area, fn ($q) => $q->where('area_id', $request->area))
+                ->when($request->area, fn($q) => $q->where('area_id', $request->area))
                 ->whereNull('fecha_cese');
         })
             ->with('empleado.area')
@@ -840,7 +840,7 @@ class ReporteController extends Controller
             $encargadoFiltro = $request->encargado;
         }
 
-        $encargados = User::with('empleado')->where('estado', 1)->get()->sortBy(fn ($encargado) => $encargado->empleado->apellidos)->values();
+        $encargados = User::with('empleado')->where('estado', 1)->get()->sortBy(fn($encargado) => $encargado->empleado->apellidos)->values();
 
         // EMPLEADOS
         $empleadoIdsQuery = Empleado::query();
@@ -852,7 +852,7 @@ class ReporteController extends Controller
         }
 
         $empleadoIds = $empleadoIdsQuery
-            ->when($encargadoFiltro, fn ($q) => $q->where('jefe_id', $encargadoFiltro))
+            ->when($encargadoFiltro, fn($q) => $q->where('jefe_id', $encargadoFiltro))
             ->whereNull('fecha_cese')
             ->pluck('id')
             ->unique();
@@ -863,8 +863,8 @@ class ReporteController extends Controller
             ->with(['empleado.area', 'empleado.jornada', 'feriados'])
             ->where('estado', 'L')
             // Filtramos los horarios según el rango enviado
-            ->when($filters['fechaInicio'] ?? null, fn ($q) => $q->whereDate('fecha', '>=', $filters['fechaInicio']))
-            ->when($filters['fechaFin'] ?? null, fn ($q) => $q->whereDate('fecha', '<=', $filters['fechaFin']))
+            ->when($filters['fechaInicio'] ?? null, fn($q) => $q->whereDate('fecha', '>=', $filters['fechaInicio']))
+            ->when($filters['fechaFin'] ?? null, fn($q) => $q->whereDate('fecha', '<=', $filters['fechaFin']))
             ->get()
             ->groupBy('empleado_id')
             // IMPORTANTE: Aquí añadimos 'use ($filters)' y renombramos el segundo parámetro a '$key'
@@ -874,9 +874,9 @@ class ReporteController extends Controller
 
                 $feriados = Feriado::whereIn('fecha', $fechasHorarios)
                     // Filtramos los feriados para que coincidan con el rango del reporte
-                    ->when($filters['fechaInicio'] ?? null, fn ($q) => $q->whereDate('fecha', '>=', $filters['fechaInicio']))
-                    ->when($filters['fechaFin'] ?? null, fn ($q) => $q->whereDate('fecha', '<=', $filters['fechaFin']))
-                    ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $empleado->id))
+                    ->when($filters['fechaInicio'] ?? null, fn($q) => $q->whereDate('fecha', '>=', $filters['fechaInicio']))
+                    ->when($filters['fechaFin'] ?? null, fn($q) => $q->whereDate('fecha', '<=', $filters['fechaFin']))
+                    ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $empleado->id))
                     ->select(['id', 'fecha', 'nombre'])
                     ->orderBy('fecha', 'asc')
                     ->get();
@@ -891,7 +891,7 @@ class ReporteController extends Controller
                 if ($feriados->isNotEmpty() || $permisosTD->isNotEmpty()) {
                     return [
                         'id' => $empleado->id,
-                        'empleado' => $empleado->apellidos.' '.$empleado->nombres,
+                        'empleado' => $empleado->apellidos . ' ' . $empleado->nombres,
                         'dni' => $empleado->dni,
                         'fecha_ingreso' => $empleado->fecha_ingreso->format('d/m/Y'),
                         'area' => $empleado->area->nombre,
@@ -952,452 +952,443 @@ class ReporteController extends Controller
     }
 
     //  ------------------------------------------------------------------------
-	public function extraIndex(Request $request)
-{
-    $filters = $request->validate([
-        'empresa' => 'nullable|integer|exists:empresas,id',
-        'encargado' => 'nullable|integer|exists:empleados,id',
-        'fechaInicio' => 'nullable|date',
-        'fechaFin' => 'nullable|date|after_or_equal:fechaInicio',
-        'modalidad' => 'nullable|integer',
-        'area' => 'nullable|integer|exists:areas,id',
-    ]);
-
-    $user = $request->user();
-
-    /*
-    |--------------------------------------------------------------------------
-    | Datos para los filtros
-    |--------------------------------------------------------------------------
-    */
-
-    $areas = Area::query()
-        ->where('estado', 1)
-        ->when(
-            $filters['empresa'] ?? null,
-            fn ($query, $empresaId) => $query->where(
-                'empresa_id',
-                $empresaId
-            )
-        )
-        ->orderBy('nombre')
-        ->get([
-            'id',
-            'nombre',
-            'empresa_id',
+    public function extraIndex(Request $request)
+    {
+        $filters = $request->validate([
+            'empresa' => 'nullable|integer|exists:empresas,id',
+            'encargado' => 'nullable|integer|exists:empleados,id',
+            'fechaInicio' => 'nullable|date',
+            'fechaFin' => 'nullable|date|after_or_equal:fechaInicio',
+            'modalidad' => 'nullable|integer',
+            'area' => 'nullable|integer|exists:areas,id',
         ]);
 
-    if ($user->name === 'ANGELES TERRONES MILUSKA') {
-        $empresas = Empresa::query()
-            ->where('estado', 1)
-            ->whereIn('id', [4, 10, 11])
-            ->get([
-                'id',
-                'razonsocial',
-            ]);
-    } elseif ($user->id === 73) {
-        $empresas = Empresa::query()
-            ->where('estado', 1)
-            ->whereIn('id', [1, 5])
-            ->get([
-                'id',
-                'razonsocial',
-            ]);
-    } else {
-        $empresas = Empresa::query()
-            ->where('estado', 1)
-            ->get([
-                'id',
-                'razonsocial',
-            ]);
-    }
-
-    $encargados = User::query()
-        ->select([
-            'id',
-            'empleado_id',
-            'estado',
-        ])
-        ->with([
-            'empleado:id,nombres,apellidos',
-        ])
-        ->where('estado', 1)
-        ->whereNotNull('empleado_id')
-        ->get()
-        ->filter(fn ($usuario) => $usuario->empleado)
-        ->sortBy(
-            fn ($usuario) => $usuario->empleado->apellidos
-        )
-        ->values();
-
-    /*
-    |--------------------------------------------------------------------------
-    | No procesar el reporte sin filtros completos
-    |--------------------------------------------------------------------------
-    |
-    | Al entrar desde el menú solamente se muestran los filtros.
-    | No se cargan todos los empleados, horarios y marcaciones del año.
-    */
-
-    $tieneFiltrosCompletos =
-        ! empty($filters['empresa'])
-        && ! empty($filters['fechaInicio'])
-        && ! empty($filters['fechaFin']);
-
-    if (! $tieneFiltrosCompletos) {
-        return Inertia::render('reportes/extra/index', [
-            'filters' => $filters,
-            'empresas' => $empresas,
-            'encargados' => $encargados,
-            'pendientes' => [],
-            'revision' => [],
-            'aprobados' => [],
-            'areas' => $areas,
-            'csrf_token' => csrf_token(),
-        ]);
-    }
-
-    $fechaInicio = $filters['fechaInicio'];
-    $fechaFin = $filters['fechaFin'];
-
-    /*
-    |--------------------------------------------------------------------------
-    | Obtener empleados y solamente las columnas necesarias
-    |--------------------------------------------------------------------------
-    */
-
-    $empleados = Empleado::query()
-        ->when(
-            $filters['encargado'] ?? null,
-            fn ($query, $encargadoId) => $query->where(
-                'jefe_id',
-                $encargadoId
-            )
-        )
-        ->when(
-            empty($filters['encargado'])
-                && $user->rol_id == 4
-                && $user->id !== 73,
-            fn ($query) => $query->where(
-                'jefe_id',
-                $user->empleado_id
-            )
-        )
-        ->when(
-            $filters['modalidad'] ?? null,
-            fn ($query, $modalidadId) => $query->where(
-                'jornada_id',
-                $modalidadId
-            )
-        )
-        ->when(
-            $filters['area'] ?? null,
-            fn ($query, $areaId) => $query->where(
-                'area_id',
-                $areaId
-            )
-        )
-        ->where(function ($query) use ($filters, $user) {
-            $empresaSeleccionada = $filters['empresa'] ?? null;
-
-            if ($user->name === 'ANGELES TERRONES MILUSKA') {
-                $empresasPermitidas = [4, 10, 11];
-
-                $query->whereIn(
-                    'empresa_id',
-                    in_array(
-                        $empresaSeleccionada,
-                        $empresasPermitidas,
-                        true
-                    )
-                        ? [$empresaSeleccionada]
-                        : $empresasPermitidas
-                );
-
-                return;
-            }
-
-            if ($user->id === 73) {
-                $empresasPermitidas = [1, 5];
-
-                $query->whereIn(
-                    'empresa_id',
-                    in_array(
-                        $empresaSeleccionada,
-                        $empresasPermitidas,
-                        true
-                    )
-                        ? [$empresaSeleccionada]
-                        : $empresasPermitidas
-                );
-
-                return;
-            }
-
-            $query->where(
-                'empresa_id',
-                $empresaSeleccionada
-            );
-        })
-        ->select([
-            'empleados.id',
-            'empleados.dni',
-            'empleados.nombres',
-            'empleados.apellidos',
-            'empleados.area_id',
-            'empleados.jornada_id',
-            'empleados.empresa_id',
-            'empleados.fecha_ingreso',
-        ])
-        ->with([
-            'area:id,nombre',
-            'jornada:id,nombre',
-
-            'horarios' => fn ($query) => $query
-                ->select([
-                    'id',
-                    'empleado_id',
-                    'fecha',
-                    'ingreso',
-                    'salida',
-                    'extra',
-                    'destino_compensacion',
-                ])
-                ->whereBetween(
-                    'fecha',
-                    [$fechaInicio, $fechaFin]
-                ),
-
-            'marcaciones' => fn ($query) => $query
-                ->select([
-                    'id',
-                    'empleado_id',
-                    'fecha',
-                    'ingreso',
-                    'salida',
-                    'estado',
-                    'estado_horas_extra',
-                ])
-                ->whereBetween(
-                    'fecha',
-                    [$fechaInicio, $fechaFin]
-                ),
-        ])
-        ->whereNull('fecha_cese')
-        ->orderBy('apellidos')
-        ->get();
-
-    $empleadoIds = $empleados->pluck('id');
-
-    /*
-    |--------------------------------------------------------------------------
-    | Historial mostrado exclusivamente en HE USADAS
-    |--------------------------------------------------------------------------
-    */
-
-    $extraUsado = ReporteHeConsumida::query()
-        ->whereIn('empleado_id', $empleadoIds)
-        ->whereBetween(
-            'fecha_uso',
-            [$fechaInicio, $fechaFin]
-        )
-        ->orderBy('apellidos')
-        ->orderBy('id')
-        ->get();
-
-    $pendientes = collect();
-    $aprobados = collect();
-
-    /*
-    |--------------------------------------------------------------------------
-    | Calcular resumen por empleado
-    |--------------------------------------------------------------------------
-    */
-
-    foreach ($empleados as $empleado) {
-        $extraNoSolicitado = 0;
-        $extraSolicitado = 0;
-        $estadosExtras = [];
+        $user = $request->user();
 
         /*
-        | Indexar horarios por fecha.
-        |
-        | Antes se recorrían todos los horarios para encontrar cada fecha.
-        | Ahora la búsqueda se realiza directamente.
+        |--------------------------------------------------------------------------
+        | Datos para los filtros
+        |--------------------------------------------------------------------------
         */
 
-        $horariosPorFecha = $empleado->horarios->keyBy(
-            fn ($horario) => $horario->fecha->format('Y-m-d')
-        );
-
-        /*
-        | Evitar contar varias marcaciones de una misma fecha.
-        |
-        | Si existen duplicados, se prioriza la marcación con mayor estado.
-        */
-
-        $marcacionesPorFecha = $empleado->marcaciones
-            ->filter(fn ($marcacion) => $marcacion->fecha)
-            ->groupBy(
-                fn ($marcacion) => $marcacion->fecha->format('Y-m-d')
-            )
-            ->map(
-                fn ($grupo) => $grupo
-                    ->sortByDesc(
-                        fn ($marcacion) => (int) $marcacion->estado
-                    )
-                    ->first()
-            );
-
-        foreach ($marcacionesPorFecha as $fecha => $marcacion) {
-            $horario = $horariosPorFecha->get($fecha);
-
-            if (
-                ! $horario
-                || ! $horario->ingreso
-                || ! $horario->salida
-                || ! $marcacion->ingreso
-                || ! $marcacion->salida
-            ) {
-                continue;
-            }
-
-            if (
-                $horario->ingreso->format('H:i') === '00:00'
-                && $horario->salida->format('H:i') === '00:00'
-            ) {
-                continue;
-            }
-
-            $horaIngresoProgramada = $horario->ingreso->copy();
-            $horaSalidaProgramada = $horario->salida->copy();
-
-            $horaIngresoReal = $marcacion->ingreso->copy();
-            $horaSalidaReal = $marcacion->salida->copy();
-
-            /*
-            | Horarios que cruzan medianoche.
-            */
-
-            if ($horaSalidaProgramada->lt($horaIngresoProgramada)) {
-                $horaSalidaProgramada->addDay();
-            }
-
-            if ($horaSalidaReal->lt($horaIngresoReal)) {
-                $horaSalidaReal->addDay();
-            }
-
-            $minutosDiferencia = max(
-                0,
-                $horaSalidaProgramada->diffInMinutes(
-                    $horaSalidaReal,
-                    false
+        $areas = Area::query()
+            ->where('estado', 1)
+            ->when(
+                $filters['empresa'] ?? null,
+                fn($query, $empresaId) => $query->where(
+                    'empresa_id',
+                    $empresaId
                 )
-            );
+            )
+            ->orderBy('nombre')
+            ->get([
+                'id',
+                'nombre',
+                'empresa_id',
+            ]);
 
-            $estadoHE = (int) $marcacion->estado_horas_extra;
-            $estadosExtras[] = $estadoHE;
+        if ($user->name === 'ANGELES TERRONES MILUSKA') {
+            $empresas = Empresa::query()
+                ->where('estado', 1)
+                ->whereIn('id', [4, 10, 11])
+                ->get([
+                    'id',
+                    'razonsocial',
+                ]);
+        } elseif ($user->id === 73) {
+            $empresas = Empresa::query()
+                ->where('estado', 1)
+                ->whereIn('id', [1, 5])
+                ->get([
+                    'id',
+                    'razonsocial',
+                ]);
+        } else {
+            $empresas = Empresa::query()
+                ->where('estado', 1)
+                ->get([
+                    'id',
+                    'razonsocial',
+                ]);
+        }
+
+        $encargados = User::query()
+            ->select([
+                'id',
+                'empleado_id',
+                'estado',
+            ])
+            ->with([
+                'empleado:id,nombres,apellidos',
+            ])
+            ->where('estado', 1)
+            ->whereNotNull('empleado_id')
+            ->get()
+            ->filter(fn($usuario) => $usuario->empleado)
+            ->sortBy(
+                fn($usuario) => $usuario->empleado->apellidos
+            )
+            ->values();
+
+        /*
+        |--------------------------------------------------------------------------
+        | No procesar el reporte sin filtros completos
+        |--------------------------------------------------------------------------
+        |
+        | Al entrar desde el menú solamente se muestran los filtros.
+        | No se cargan todos los empleados, horarios y marcaciones del año.
+        */
+
+        $tieneFiltrosCompletos =
+            ! empty($filters['empresa'])
+            && ! empty($filters['fechaInicio'])
+            && ! empty($filters['fechaFin']);
+
+        if (! $tieneFiltrosCompletos) {
+            return Inertia::render('reportes/extra/index', [
+                'filters' => $filters,
+                'empresas' => $empresas,
+                'encargados' => $encargados,
+                'pendientes' => [],
+                'revision' => [],
+                'aprobados' => [],
+                'areas' => $areas,
+                'csrf_token' => csrf_token(),
+            ]);
+        }
+
+        $fechaInicio = $filters['fechaInicio'];
+        $fechaFin = $filters['fechaFin'];
+
+        /*
+        |--------------------------------------------------------------------------
+        | Obtener empleados y solamente las columnas necesarias
+        |--------------------------------------------------------------------------
+        */
+
+        $empleados = Empleado::query()
+            ->when(
+                $filters['encargado'] ?? null,
+                fn($query, $encargadoId) => $query->where(
+                    'jefe_id',
+                    $encargadoId
+                )
+            )
+            ->when(
+                empty($filters['encargado'])
+                    && $user->rol_id == 4
+                    && $user->id !== 73,
+                fn($query) => $query->where(
+                    'jefe_id',
+                    $user->empleado_id
+                )
+            )
+            ->when(
+                $filters['modalidad'] ?? null,
+                fn($query, $modalidadId) => $query->where(
+                    'jornada_id',
+                    $modalidadId
+                )
+            )
+            ->when(
+                $filters['area'] ?? null,
+                fn($query, $areaId) => $query->where(
+                    'area_id',
+                    $areaId
+                )
+            )
+            ->where(function ($query) use ($filters, $user) {
+                $empresaSeleccionada = $filters['empresa'] ?? null;
+
+                if ($user->name === 'ANGELES TERRONES MILUSKA') {
+                    $empresasPermitidas = [4, 10, 11];
+
+                    $query->whereIn(
+                        'empresa_id',
+                        in_array(
+                            $empresaSeleccionada,
+                            $empresasPermitidas,
+                            true
+                        )
+                            ? [$empresaSeleccionada]
+                            : $empresasPermitidas
+                    );
+
+                    return;
+                }
+
+                if ($user->id === 73) {
+                    $empresasPermitidas = [1, 5];
+
+                    $query->whereIn(
+                        'empresa_id',
+                        in_array(
+                            $empresaSeleccionada,
+                            $empresasPermitidas,
+                            true
+                        )
+                            ? [$empresaSeleccionada]
+                            : $empresasPermitidas
+                    );
+
+                    return;
+                }
+
+                $query->where(
+                    'empresa_id',
+                    $empresaSeleccionada
+                );
+            })
+            ->select([
+                'empleados.id',
+                'empleados.dni',
+                'empleados.nombres',
+                'empleados.apellidos',
+                'empleados.area_id',
+                'empleados.jornada_id',
+                'empleados.empresa_id',
+                'empleados.fecha_ingreso',
+            ])
+            ->with([
+                'area:id,nombre',
+                'jornada:id,nombre',
+
+                'horarios' => fn($query) => $query
+                    ->select([
+                        'id',
+                        'empleado_id',
+                        'fecha',
+                        'ingreso',
+                        'salida',
+                        'extra',
+                        'destino_compensacion',
+                    ])
+                    ->whereBetween(
+                        'fecha',
+                        [$fechaInicio, $fechaFin]
+                    ),
+
+                'marcaciones' => fn($query) => $query
+                    ->select([
+                        'id',
+                        'empleado_id',
+                        'fecha',
+                        'ingreso',
+                        'salida',
+                        'estado',
+                        'estado_horas_extra',
+                    ])
+                    ->whereBetween(
+                        'fecha',
+                        [$fechaInicio, $fechaFin]
+                    ),
+            ])
+            ->whereNull('fecha_cese')
+            ->orderBy('apellidos')
+            ->get();
+
+        $empleadoIds = $empleados->pluck('id');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Historial mostrado exclusivamente en HE USADAS
+        |--------------------------------------------------------------------------
+        */
+
+        $extraUsado = ReporteHeConsumida::query()
+            ->whereIn('empleado_id', $empleadoIds)
+            ->whereBetween(
+                'fecha_uso',
+                [$fechaInicio, $fechaFin]
+            )
+            ->orderBy('apellidos')
+            ->orderBy('id')
+            ->get();
+
+        $pendientes = collect();
+        $aprobados = collect();
+
+        /*
+        |--------------------------------------------------------------------------
+        | Calcular resumen por empleado
+        |--------------------------------------------------------------------------
+        */
+
+        foreach ($empleados as $empleado) {
+            $extraNoSolicitado = 0;
+            $extraSolicitado = 0;
+            $estadosExtras = [];
 
             /*
-            | HE aprobada.
+            | Indexar horarios por fecha.
             |
-            | horarios.extra es el saldo actual disponible.
-            | reporte_he_consumidas es únicamente el historial.
+            | Antes se recorrían todos los horarios para encontrar cada fecha.
+            | Ahora la búsqueda se realiza directamente.
             */
 
-            if ($estadoHE === 1) {
-                $saldoDisponible = $horario->extra;
+            $horariosPorFecha = $empleado->horarios->keyBy(
+                fn($horario) => $horario->fecha->format('Y-m-d')
+            );
+
+            /*
+            | Evitar contar varias marcaciones de una misma fecha.
+            |
+            | Si existen duplicados, se prioriza la marcación con mayor estado.
+            */
+
+            $marcacionesPorFecha = $empleado->marcaciones
+                ->filter(fn($marcacion) => $marcacion->fecha)
+                ->groupBy(
+                    fn($marcacion) => $marcacion->fecha->format('Y-m-d')
+                )
+                ->map(
+                    fn($grupo) => $grupo
+                        ->sortByDesc(
+                            fn($marcacion) => (int) $marcacion->estado
+                        )
+                        ->first()
+                );
+
+            foreach ($marcacionesPorFecha as $fecha => $marcacion) {
+                $horario = $horariosPorFecha->get($fecha);
 
                 if (
-                    ! $saldoDisponible
-                    || $saldoDisponible === '00:00:00'
+                    ! $horario
+                    || ! $horario->ingreso
+                    || ! $horario->salida
+                    || ! $marcacion->ingreso
+                    || ! $marcacion->salida
                 ) {
                     continue;
                 }
 
-                $partes = explode(':', $saldoDisponible);
+                if (
+                    $horario->ingreso->format('H:i') === '00:00'
+                    && $horario->salida->format('H:i') === '00:00'
+                ) {
+                    continue;
+                }
 
-                $extraSolicitado +=
+                $horaIngresoProgramada = $horario->ingreso->copy();
+                $horaSalidaProgramada = $horario->salida->copy();
+
+                $horaIngresoReal = $marcacion->ingreso->copy();
+                $horaSalidaReal = $marcacion->salida->copy();
+
+                /*
+                | Horarios que cruzan medianoche.
+                */
+
+                if ($horaSalidaProgramada->lt($horaIngresoProgramada)) {
+                    $horaSalidaProgramada->addDay();
+                }
+
+                if ($horaSalidaReal->lt($horaIngresoReal)) {
+                    $horaSalidaReal->addDay();
+                }
+
+                $minutosDiferencia = max(
+                    0,
+                    $horaSalidaProgramada->diffInMinutes(
+                        $horaSalidaReal,
+                        false
+                    )
+                );
+
+                $estadoHE = (int) $marcacion->estado_horas_extra;
+                $estadosExtras[] = $estadoHE;
+
+                /*
+                | horarios.extra cambia de significado según el estado:
+                | 0 = cálculo pendiente, 2 = solicitado, 1 = saldo aprobado.
+                | El reporte debe leer el valor persistido por cada fase y no
+                | volver a inventarlo desde la marcación.
+                */
+                $saldoPersistido = $horario->extra;
+
+                if (! $saldoPersistido || $saldoPersistido === '00:00:00') {
+                    continue;
+                }
+
+                $partes = explode(':', $saldoPersistido);
+                $minutosPersistidos =
                     ((int) ($partes[0] ?? 0) * 60)
                     + (int) ($partes[1] ?? 0);
 
+                if ($estadoHE === 1) {
+                    $extraSolicitado += $minutosPersistidos;
+                } else {
+                    $extraNoSolicitado += $minutosPersistidos;
+                }
+            }
+
+            if (empty($estadosExtras)) {
+                continue;
+            }
+
+            $totalExtra = $extraSolicitado + $extraNoSolicitado;
+
+            if ($totalExtra <= 0) {
                 continue;
             }
 
             /*
-            | HE todavía no aprobada.
+            | La interfaz solamente necesita estos datos del empleado.
+            | No enviar todos sus horarios y marcaciones al navegador.
             */
 
-            $extraNoSolicitado += $minutosDiferencia;
-        }
-
-        if (empty($estadosExtras)) {
-            continue;
-        }
-
-        $totalExtra = $extraSolicitado + $extraNoSolicitado;
-
-        if ($totalExtra <= 0) {
-            continue;
-        }
-
-        /*
-        | La interfaz solamente necesita estos datos del empleado.
-        | No enviar todos sus horarios y marcaciones al navegador.
-        */
-
-        $item = [
-            'empleado' => [
-                'id' => $empleado->id,
-                'dni' => $empleado->dni,
-                'nombres' => $empleado->nombres,
-                'apellidos' => $empleado->apellidos,
-                'jornada_id' => $empleado->jornada_id,
-                'area' => [
-                    'nombre' => $empleado->area->nombre ?? 'N/A',
+            $item = [
+                'empleado' => [
+                    'id' => $empleado->id,
+                    'dni' => $empleado->dni,
+                    'nombres' => $empleado->nombres,
+                    'apellidos' => $empleado->apellidos,
+                    'jornada_id' => $empleado->jornada_id,
+                    'area' => [
+                        'nombre' => $empleado->area->nombre ?? 'N/A',
+                    ],
+                    'jornada' => [
+                        'nombre' => $empleado->jornada->nombre ?? 'N/A',
+                    ],
                 ],
-                'jornada' => [
-                    'nombre' => $empleado->jornada->nombre ?? 'N/A',
-                ],
-            ],
-            'horas' => 0,
-            'extra' => $totalExtra,
-            'extra_solicitado' => $extraSolicitado,
-            'extra_no_solicitado' => $extraNoSolicitado,
-        ];
+                'horas' => 0,
+                'extra' => $totalExtra,
+                'extra_solicitado' => $extraSolicitado,
+                'extra_no_solicitado' => $extraNoSolicitado,
+            ];
 
-        /*
-        | Estados:
-        | 0 = HE todavía no solicitada.
-        | 1 = HE aprobada.
-        | 2 = HE pendiente de aprobación.
-        |
-        | Tanto 0 como 2 se muestran en PENDIENTES.
-        */
+            /*
+            | Estados:
+            | 0 = HE todavía no solicitada.
+            | 1 = HE aprobada.
+            | 2 = HE pendiente de aprobación.
+            |
+            | Tanto 0 como 2 se muestran en PENDIENTES.
+            */
 
-        if (
-            in_array(0, $estadosExtras, true)
-            || in_array(2, $estadosExtras, true)
-        ) {
-            $item['estado'] = 'pendientes';
-            $pendientes->push($item);
-        } else {
-            $item['estado'] = 'aprobados';
-            $aprobados->push($item);
+            if (
+                in_array(0, $estadosExtras, true)
+                || in_array(2, $estadosExtras, true)
+            ) {
+                $item['estado'] = 'pendientes';
+                $pendientes->push($item);
+            } else {
+                $item['estado'] = 'aprobados';
+                $aprobados->push($item);
+            }
         }
+
+        return Inertia::render('reportes/extra/index', [
+            'filters' => $filters,
+            'empresas' => $empresas,
+            'encargados' => $encargados,
+            'pendientes' => $pendientes,
+            'revision' => $extraUsado,
+            'aprobados' => $aprobados,
+            'areas' => $areas,
+            'csrf_token' => csrf_token(),
+        ]);
     }
-
-    return Inertia::render('reportes/extra/index', [
-        'filters' => $filters,
-        'empresas' => $empresas,
-        'encargados' => $encargados,
-        'pendientes' => $pendientes,
-        'revision' => $extraUsado,
-        'aprobados' => $aprobados,
-        'areas' => $areas,
-        'csrf_token' => csrf_token(),
-    ]);
-}
 
     public function extraDetalle(Request $request)
     {
@@ -1410,30 +1401,30 @@ class ReporteController extends Controller
         $empleado = Empleado::with([
             'area:id,nombre',
 
-            'horarios' => fn ($query) => $query->whereBetween(
+            'horarios' => fn($query) => $query->whereBetween(
                 'fecha',
                 [$data['fechaInicio'], $data['fechaFin']]
             ),
 
-            'marcaciones' => fn ($query) => $query->whereBetween(
+            'marcaciones' => fn($query) => $query->whereBetween(
                 'fecha',
                 [$data['fechaInicio'], $data['fechaFin']]
             ),
         ])->findOrFail($data['empleado_id']);
 
         $horarios = $empleado->horarios->keyBy(
-            fn ($horario) => Carbon::parse(
+            fn($horario) => Carbon::parse(
                 $horario->fecha
             )->format('Y-m-d')
         );
 
         $marcaciones = $empleado->marcaciones
             ->groupBy(
-                fn ($marcacion) => Carbon::parse(
+                fn($marcacion) => Carbon::parse(
                     $marcacion->fecha
                 )->format('Y-m-d')
             )
-            ->map(fn ($grupo) => $grupo->first());
+            ->map(fn($grupo) => $grupo->first());
 
         $periodo = CarbonPeriod::create(
             $data['fechaInicio'],
@@ -1501,28 +1492,16 @@ class ReporteController extends Controller
 
             $minutosExtra = max(0, $diferencia);
             $estadoHE = (int) $marcacion->estado_horas_extra;
-            $saldoDisponible = null;
+            $saldoDisponible = $horario->extra;
 
-            /*
-            * Para HE aprobadas se muestra el saldo restante.
-            */
-            if ($estadoHE === 1) {
-                // Igual que el resumen: usar el saldo vigente.
-                $saldoDisponible = $horario->extra;
-
-                if (
-                    ! $saldoDisponible
-                    || $saldoDisponible === '00:00:00'
-                ) {
-                    continue;
-                }
-
-                $partes = explode(':', $saldoDisponible);
-
-                $minutosExtra =
-                    ((int) ($partes[0] ?? 0) * 60)
-                    + (int) ($partes[1] ?? 0);
+            if (! $saldoDisponible || $saldoDisponible === '00:00:00') {
+                continue;
             }
+
+            $partes = explode(':', $saldoDisponible);
+            $minutosExtra =
+                ((int) ($partes[0] ?? 0) * 60)
+                + (int) ($partes[1] ?? 0);
 
             if ($minutosExtra <= 0) {
                 continue;
@@ -1546,7 +1525,7 @@ class ReporteController extends Controller
         return response()->json([
             'empleado' => [
                 'nombre' => trim(
-                    $empleado->apellidos.' '.$empleado->nombres
+                    $empleado->apellidos . ' ' . $empleado->nombres
                 ),
                 'dni' => $empleado->dni,
                 'area' => $empleado->area->nombre ?? 'N/A',
@@ -1608,9 +1587,13 @@ class ReporteController extends Controller
             ->whereNotNull('h.extra_consumido')
             ->where('h.extra_consumido', '!=', '00:00:00')
             ->whereNotNull('h.destino_compensacion')
-            ->when($request->fechaInicio && $request->fechaFin, fn ($q) => $q->whereBetween('h.fecha', [$request->fechaInicio, $request->fechaFin])
+            ->when(
+                $request->fechaInicio && $request->fechaFin,
+                fn($q) => $q->whereBetween('h.fecha', [$request->fechaInicio, $request->fechaFin])
             )
-            ->when($request->empresa, fn ($q) => $q->where('e.empresa_id', $request->empresa)
+            ->when(
+                $request->empresa,
+                fn($q) => $q->where('e.empresa_id', $request->empresa)
             )
             ->select(
                 'e.id as empleado_id',

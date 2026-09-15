@@ -1295,13 +1295,19 @@ export default function App({ empleados, empresas, url, supervisores }) {
                     }
 
                     // 2) Si no hay errores en props.errors -> revisar flash.success (backend)
-                    const successMessage = page.props?.flash?.success;
+                    const flash = (page.props?.flash || {}) as { success?: string; warning?: string };
+                    const successMessage = flash.success;
+                    const warningMessage = flash.warning;
                     toast.dismiss('guardando-horarios');
 
                     if (successMessage) {
                         toast.success(successMessage, { duration: 8000 });
                     } else {
                         toast.success('? Horarios guardados correctamente', { duration: 4000 });
+                    }
+
+                    if (warningMessage) {
+                        toast.warning(warningMessage, { duration: 10000 });
                     }
                 },
 
@@ -1583,3 +1589,4 @@ export default function App({ empleados, empresas, url, supervisores }) {
 
     );
 }
+

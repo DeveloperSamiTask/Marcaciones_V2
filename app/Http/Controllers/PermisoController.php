@@ -201,25 +201,42 @@ class PermisoController extends Controller
         $validated = [];
         if ($permiso->tipo_id == 20) {
             $validated = $request->validate([
-                // 'he_aprobada' => 'required|date_format:H:i',
-                'he_anticipada' => 'required|numeric|min:0',
-                'he_salida' => 'required|numeric|min:0',
+                'he_anticipada' => 'required|integer|min:0',
+                'he_salida' => 'required|integer|min:0',
             ]);
         }
 
         try {
             DB::transaction(function () use ($permiso, $validated) {
+                if ($permiso->tipo_id == 20 && (int) $permiso->estado !== 0) {
+                    throw new \Exception('Este permiso de HE ya fue procesado.');
+                }
+
                 $permiso->update(['estado' => 1]);
 
                 $horario = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
                     ->whereDate('fecha', $permiso->fecha)
+                    ->lockForUpdate()
                     ->firstOrFail();
 
                 /* Nueva seleccion de HE aprobadas */
                 if ($permiso->tipo_id == 20) {
 
-                    $totalMinutos = $validated['he_anticipada'] + $validated['he_salida'];
-                    $totalFormateado = sprintf('%02d:%02d', floor($totalMinutos / 60), $totalMinutos % 60);
+                    $totalMinutos = (int) $validated['he_anticipada'] + (int) $validated['he_salida'];
+                    $partesSolicitado = explode(':', (string) $horario->getRawOriginal('extra'));
+                    $minutosSolicitados =
+                        ((int) ($partesSolicitado[0] ?? 0) * 60)
+                        + (int) ($partesSolicitado[1] ?? 0);
+
+                    if ($totalMinutos <= 0) {
+                        throw new \Exception('Debes aprobar al menos un minuto de HE.');
+                    }
+
+                    if ($totalMinutos > $minutosSolicitados) {
+                        throw new \Exception('No puedes aprobar más HE de la cantidad solicitada.');
+                    }
+
+                    $totalFormateado = sprintf('%02d:%02d:00', intdiv($totalMinutos, 60), $totalMinutos % 60);
 
                     AsistenciaDetalle::where('empleado_id', $permiso->empleado_id)
                         ->whereDate('fecha', $permiso->fecha)
@@ -231,7 +248,7 @@ class PermisoController extends Controller
 
                     $horario->update([
                         'extra' => $totalFormateado,
-                        'calculo_manual' => 1
+                        'calculo_manual' => 1,
                     ]);
 
                     $empleado = Empleado::find($permiso->empleado_id, 'id');
