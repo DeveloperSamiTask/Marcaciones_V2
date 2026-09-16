@@ -1,7 +1,7 @@
 'use client';
 
-import { ColumnDef } from '@tanstack/react-table';
 import { FeriadoUsado } from '@/types/reporte-extra';
+import { ColumnDef } from '@tanstack/react-table';
 
 const formatTime = (time?: string | null): string => {
     if (!time) return '—';
@@ -22,12 +22,13 @@ export const columnsRevisionFeriados: ColumnDef<FeriadoUsado>[] = [
     {
         accessorKey: 'extra_consumido',
         header: 'FERIADO CONSUMIDO',
-        cell: ({ row }) => formatTime(row.original.extra_consumido),
+
+        cell: ({ row }) => <span className="font-medium text-red-500">{formatTime(row.original.extra_consumido)}</span>,
     },
     {
         accessorKey: 'extra_restante',
         header: 'FERIADO RESTANTE',
-        cell: ({ row }) => formatTime(row.original.extra_restante),
+        cell: ({ row }) => <span className="font-medium text-green-600">{formatTime(row.original.extra_restante)}</span>,
     },
     {
         accessorKey: 'destino_compensacion',
@@ -36,7 +37,7 @@ export const columnsRevisionFeriados: ColumnDef<FeriadoUsado>[] = [
     },
     {
         accessorKey: 'fecha_uso',
-        header: 'FECHA USO',
-        cell: ({ row }) => row.original.fecha_uso ?? '—',
+        header: 'FECHA EDICION',
+        cell: ({ row }) => row.original.fecha_edicion ?? '—',
     },
 ];

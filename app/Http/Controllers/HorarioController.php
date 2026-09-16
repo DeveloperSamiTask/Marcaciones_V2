@@ -85,7 +85,7 @@ class HorarioController extends Controller
     {
         $isJefe = $request->user()->rol_id == 4;
         $empleados = Empleado::whereNull('fecha_cese')
-            ->when($isJefe, fn ($query) => $query->where('jefe_id', $request->user()->empleado_id))
+            ->when($isJefe, fn($query) => $query->where('jefe_id', $request->user()->empleado_id))
             ->orderBy('apellidos')
             ->get(['id', 'jornada_id', 'apellidos', 'nombres']);
 
@@ -100,20 +100,20 @@ class HorarioController extends Controller
         $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
         $isJefe = $request->user()->rol_id == 4;
         $empleados = Empleado::whereNull('fecha_cese')
-            ->when($isJefe, fn ($query) => $query->where('jefe_id', $request->user()->empleado_id))
+            ->when($isJefe, fn($query) => $query->where('jefe_id', $request->user()->empleado_id))
             ->orderBy('apellidos')
             ->get(['id', 'jornada_id', 'apellidos', 'nombres']);
 
         $supervisores = User::with('empleado')
             ->where('estado', true)
             ->get()
-            ->filter(fn ($u) => $u->empleado) // evitar nulos
+            ->filter(fn($u) => $u->empleado) // evitar nulos
             ->map(function ($u) {
                 return [
                     'id' => $u->empleado->id,
                     'apellidos' => $u->empleado->apellidos,
                     'nombres' => $u->empleado->nombres,
-                    'nombre' => $u->empleado->apellidos.' '.$u->empleado->nombres,
+                    'nombre' => $u->empleado->apellidos . ' ' . $u->empleado->nombres,
                 ];
             })
             ->sortBy('nombre')
@@ -628,12 +628,12 @@ class HorarioController extends Controller
     public function storeMultiple(Request $request)
     {
         // 1. VALIDACIÓN ORIGINAL (Mantenemos tu seguridad)
-        \Log::info("\n".
-            "🚀 STORE MULTIPLE - INICIO DE PROCESO\n".
-            "\n".
-            "📥 Datos recibidos del request:\n".
-            '  Total de entries: '.count($request->input('entries', []))."\n".
-            '  Fecha/hora: '.now()->format('Y-m-d H:i:s')."\n".
+        \Log::info("\n" .
+            "🚀 STORE MULTIPLE - INICIO DE PROCESO\n" .
+            "\n" .
+            "📥 Datos recibidos del request:\n" .
+            '  Total de entries: ' . count($request->input('entries', [])) . "\n" .
+            '  Fecha/hora: ' . now()->format('Y-m-d H:i:s') . "\n" .
             '');
 
         $validated = $request->validate([
@@ -657,18 +657,18 @@ class HorarioController extends Controller
         $inicioSemana = $fechaReferencia->copy()->startOfWeek(Carbon::MONDAY);
         $finSemana = $fechaReferencia->copy()->endOfWeek(Carbon::SUNDAY);
 
-        \Log::info("📅 CÁLCULO DE SEMANA OFICIAL:\n".
-            '  Fecha referencia (primera entry): '.$entries[0]['fecha']."\n".
-            '  Lunes de la semana: '.$inicioSemana->format('d/m/Y')."\n".
-            '  Domingo de la semana: '.$finSemana->format('d/m/Y')."\n".
-            "  Días de la semana:\n".
-            '    Lunes: '.$inicioSemana->format('d/m/Y')."\n".
-            '    Martes: '.$inicioSemana->copy()->addDay()->format('d/m/Y')."\n".
-            '    Miércoles: '.$inicioSemana->copy()->addDays(2)->format('d/m/Y')."\n".
-            '    Jueves: '.$inicioSemana->copy()->addDays(3)->format('d/m/Y')."\n".
-            '    Viernes: '.$inicioSemana->copy()->addDays(4)->format('d/m/Y')."\n".
-            '    Sábado: '.$inicioSemana->copy()->addDays(5)->format('d/m/Y')."\n".
-            '    Domingo: '.$inicioSemana->copy()->addDays(6)->format('d/m/Y')."\n".
+        \Log::info("📅 CÁLCULO DE SEMANA OFICIAL:\n" .
+            '  Fecha referencia (primera entry): ' . $entries[0]['fecha'] . "\n" .
+            '  Lunes de la semana: ' . $inicioSemana->format('d/m/Y') . "\n" .
+            '  Domingo de la semana: ' . $finSemana->format('d/m/Y') . "\n" .
+            "  Días de la semana:\n" .
+            '    Lunes: ' . $inicioSemana->format('d/m/Y') . "\n" .
+            '    Martes: ' . $inicioSemana->copy()->addDay()->format('d/m/Y') . "\n" .
+            '    Miércoles: ' . $inicioSemana->copy()->addDays(2)->format('d/m/Y') . "\n" .
+            '    Jueves: ' . $inicioSemana->copy()->addDays(3)->format('d/m/Y') . "\n" .
+            '    Viernes: ' . $inicioSemana->copy()->addDays(4)->format('d/m/Y') . "\n" .
+            '    Sábado: ' . $inicioSemana->copy()->addDays(5)->format('d/m/Y') . "\n" .
+            '    Domingo: ' . $inicioSemana->copy()->addDays(6)->format('d/m/Y') . "\n" .
             '');
 
         // 4. TRANSACCIÓN Y PROCESAMIENTO (Movimos la Foto aquí adentro con LOCK)
@@ -684,12 +684,12 @@ class HorarioController extends Controller
                 ->groupBy('empleado_id');
 
             // LOG DE EXISTENTES ENCONTRADOS (Dentro de la transacción para ver la realidad post-bloqueo)
-            \Log::info("🔍 HORARIOS EXISTENTES ENCONTRADOS EN BD (LOCK ACTIVADO):\n".
-                '  Empleados con registros existentes: '.$horariosExistentes->count()."\n".
-                "  Distribución por empleado:\n".
+            \Log::info("🔍 HORARIOS EXISTENTES ENCONTRADOS EN BD (LOCK ACTIVADO):\n" .
+                '  Empleados con registros existentes: ' . $horariosExistentes->count() . "\n" .
+                "  Distribución por empleado:\n" .
                 collect($horariosExistentes)->map(function ($registros, $empleadoId) {
-                    return "    • Empleado {$empleadoId}: ".$registros->count().' registros';
-                })->implode("\n")."\n".
+                    return "    • Empleado {$empleadoId}: " . $registros->count() . ' registros';
+                })->implode("\n") . "\n" .
                 '');
 
             $contadorProcesados = 0;
@@ -826,7 +826,7 @@ class HorarioController extends Controller
                         ? trim("{$empleadoPt->apellidos} {$empleadoPt->nombres}")
                         : "Empleado {$empId}";
 
-                    $advertencias93h[] = $nombreEmpleado.' supera las 93h mensuales ('.round($minutosGuardados / 60, 2).'h).';
+                    $advertencias93h[] = $nombreEmpleado . ' supera las 93h mensuales (' . round($minutosGuardados / 60, 2) . 'h).';
                 }
             }
             // ----------- logica de excedente de 93h
@@ -839,7 +839,7 @@ class HorarioController extends Controller
             $respuesta = redirect()->back()->with('success', "Se han procesado {$contadorProcesados} registros correctamente.");
 
             if (! empty($advertencias93h)) {
-                $respuesta->with('warning', 'Advertencia 93h PT: '.implode(' ', $advertencias93h));
+                $respuesta->with('warning', 'Advertencia 93h PT: ' . implode(' ', $advertencias93h));
             }
 
             return $respuesta;
@@ -862,7 +862,6 @@ class HorarioController extends Controller
 
         if ($existe) {
             \Log::info("⏭️ Excedencia ya registrada para empleado {$empleadoId} semana {$inicioSemana->toDateString()}");
-
             return;
         }
 
@@ -885,16 +884,16 @@ class HorarioController extends Controller
             ->with('empleado.empresa')
             ->first();
 
-        if ($excedencia) {
-            $usuarioTemporal = new \App\Models\User;
-            $usuarioTemporal->email = $this->getCorreoEmpresa($excedencia->empleado->empresa_id);
+        // if ($excedencia) {
+        //     $usuarioTemporal = new \App\Models\User;
+        //     $usuarioTemporal->email = $this->getCorreoEmpresa($excedencia->empleado->empresa_id);
 
-            $usuarioTemporal->notify(
-                new \App\Notifications\NotificacionExcedencia93h(collect([$excedencia]))
-            );
+        //     $usuarioTemporal->notify(
+        //         new \App\Notifications\NotificacionExcedencia93h(collect([$excedencia]))
+        //     );
 
-            \Log::info("📧 Email enviado por excedencia 93h - empleado {$empleadoId}");
-        }
+        //     \Log::info("📧 Email enviado por excedencia 93h - empleado {$empleadoId}");
+        // }
 
         \Log::info("✅ Excedencia 93h creada para empleado {$empleadoId}");
 
@@ -925,9 +924,9 @@ class HorarioController extends Controller
         $permiso_td_id = null
     ) {
 
-        \Log::info("\n".
-            "🚀 PROCESAR UN DIA  - INICIO DE PROCESO\n".
-            "\n".
+        \Log::info("\n" .
+            "🚀 PROCESAR UN DIA  - INICIO DE PROCESO\n" .
+            "\n" .
             '');
 
         // 🔥 Cache de empleado (evita repetir la misma consulta 7 veces por empleado)
@@ -1039,7 +1038,7 @@ class HorarioController extends Controller
             if ($permiso) {
                 $permiso->update([
                     'estado' => 1,
-                    'motivo' => 'TD consumido - '.$fecha->format('d/m/Y'),
+                    'motivo' => 'TD consumido - ' . $fecha->format('d/m/Y'),
                     'fecha' => $fecha->toDateString(),
                 ]);
 
@@ -1062,7 +1061,7 @@ class HorarioController extends Controller
 
         $permiso->update([
             'estado' => 1,
-            'motivo' => 'TD consumido - '.$fecha->format('d/m/Y'),
+            'motivo' => 'TD consumido - ' . $fecha->format('d/m/Y'),
             'fecha' => $fecha->toDateString(),
         ]);
 
@@ -1125,7 +1124,7 @@ class HorarioController extends Controller
         if (in_array($estado, ['C', 'CA']) && $feriado) {
             $feriadoObj = Feriado::find($feriado, ['fecha']);
             if ($feriadoObj) {
-                $motivo .= ' del '.Carbon::parse($feriadoObj->fecha)->format('d/m/Y');
+                $motivo .= ' del ' . Carbon::parse($feriadoObj->fecha)->format('d/m/Y');
             }
         }
 
@@ -1250,12 +1249,12 @@ class HorarioController extends Controller
             $feriadoFuturo = Feriado::query()
                 ->whereYear('fecha', now()->year)
                 ->whereDate('fecha', '>=', now())
-                ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $empleadoId))
+                ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $empleadoId))
                 ->orderBy('fecha', 'asc')
                 ->get();
 
             $feriadoDisponible = Feriado::query()
-                ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $empleadoId))
+                ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $empleadoId))
                 ->whereIn('fecha', $fechasLaborables)
                 ->orderBy('fecha', 'asc')
                 ->get();
@@ -1264,13 +1263,13 @@ class HorarioController extends Controller
 
             if ($feriadoDisponible->isNotEmpty()) {
                 // Obtener fechas de feriados
-                $fechas = $feriadoDisponible->map(fn ($f) => $f->fecha->format('Y-m-d'));
+                $fechas = $feriadoDisponible->map(fn($f) => $f->fecha->format('Y-m-d'));
 
                 // 🔥 CAMBIO: Buscar HORARIOS PROGRAMADOS del PT para esas fechas
                 $horariosProgramados = Horario::where('empleado_id', $empleadoId)
                     ->whereIn('fecha', $fechas)
                     ->get()
-                    ->keyBy(fn ($h) => $h->fecha->format('Y-m-d'));
+                    ->keyBy(fn($h) => $h->fecha->format('Y-m-d'));
 
                 // Preparar datos de entrada/salida
                 foreach ($feriadoDisponible as $feriado) {
@@ -1582,7 +1581,7 @@ class HorarioController extends Controller
             $feriadoFuturo = Feriado::query()
                 ->whereYear('fecha', $anioHorario)  // Solo del año del horario
                 ->whereDate('fecha', '<=', $horario->fecha)  // Desde la fecha del horario
-                ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $horario->empleado_id))
+                ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $horario->empleado_id))
                 ->select(['id', 'fecha', 'nombre'])
                 ->orderBy('fecha', 'desc')
                 ->limit(1)
@@ -1592,7 +1591,7 @@ class HorarioController extends Controller
             $feriadoFuturo = Feriado::query()
                 ->whereYear('fecha', $anioActual)
                 ->whereDate('fecha', '>=', now())  // Desde HOY
-                ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $horario->empleado_id))
+                ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $horario->empleado_id))
                 ->select(['id', 'fecha', 'nombre'])
                 ->orderBy('fecha', 'asc')
                 ->limit(1)
@@ -1600,7 +1599,7 @@ class HorarioController extends Controller
         }
 
         $feriadoDisponible = Feriado::query() // feriados en los que los empleados tienen estado L, antes de la fecha actual para "COMPENSACION"
-            ->whereDoesntHave('horarios', fn ($q) => $q->where('empleado_id', $horario->empleado_id))
+            ->whereDoesntHave('horarios', fn($q) => $q->where('empleado_id', $horario->empleado_id))
             ->whereIn('fecha', $fechasLorables) // filtra solo las fechas que coinidan que tengan estado L
             ->select(['id', 'fecha', 'nombre'])
             ->orderBy('fecha', 'asc')
@@ -1704,7 +1703,7 @@ class HorarioController extends Controller
                             $permisoConsumido->update(['estado' => 1]);
 
                             // 3. Opcional: Establecemos el motivo del Permiso consumido para registrar la fecha del consumo
-                            $permisoConsumido->update(['motivo' => 'Consumido en Horario: '.$horario->fecha->format('d/m/Y')]);
+                            $permisoConsumido->update(['motivo' => 'Consumido en Horario: ' . $horario->fecha->format('d/m/Y')]);
 
                             // 4. Establecemos el horario a estado 'TD' o 'PE' si aún requiere un paso final de aprobación.
                             // Dado que está consumiendo un día que ya tenía disponible (estado 0),
@@ -1739,7 +1738,7 @@ class HorarioController extends Controller
                             $feriado = Feriado::find($data['feriado']); // obtenemos la tabla feriado
                             $existe = $horario->feriados()->where('horario_id', $horario->id)->exists(); // verificamos si existe en la tabla pivot
                             if (! $existe) {
-                                $permiso->update(['motivo' => $tipoPermiso->nombre.' del '.$feriado->fecha->format('d/m/Y')]);
+                                $permiso->update(['motivo' => $tipoPermiso->nombre . ' del ' . $feriado->fecha->format('d/m/Y')]);
                                 $horario->feriados()->attach($data['feriado']); // se registra el feriado en el horario indicado
                             }
                         }
@@ -1756,4 +1755,3 @@ class HorarioController extends Controller
         }
     }
 }
-
