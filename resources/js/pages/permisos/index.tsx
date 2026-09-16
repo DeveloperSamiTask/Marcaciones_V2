@@ -42,7 +42,6 @@ export default function IndexPermiso({
     empresas: Empresa[];
     filters: Filters;
 }) {
-
     const { auth } = usePage<SharedData>().props;
 
     // valores iniciales
@@ -117,12 +116,12 @@ export default function IndexPermiso({
             <Head title="Permisos" />
             <div className="flex flex-1 flex-col p-8">
                 <div className="@container/main flex flex-1 flex-col gap-6">
-                    <div className="sticky top-0 z-10 grid py-2 gap-6 bg-background">
+                    <div className="bg-background sticky top-0 z-10 grid gap-6 py-2">
                         <div className="flex items-center justify-between">
                             <h2 className="text-2xl font-bold tracking-tight sm:text-4xl">Lista de permisos</h2>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-center gap-3">
+                        <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-2 lg:grid-cols-3">
                             <SelectFilter
                                 items={empresas}
                                 selected={selectedEmpresa}
@@ -150,7 +149,7 @@ export default function IndexPermiso({
                                 APROBADOS
                             </TabsTrigger>
                             <TabsTrigger
-                                className="data-[state=active]:bg-destructive dark:data-[state=active]:bg-destructive data-[state=active]:text-white dark:data-[state=active]:text-foreground"
+                                className="data-[state=active]:bg-destructive dark:data-[state=active]:bg-destructive dark:data-[state=active]:text-foreground data-[state=active]:text-white"
                                 value="rechazados"
                             >
                                 RECHAZADOS

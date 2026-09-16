@@ -7,11 +7,11 @@ import { usePage } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
 import { format } from 'date-fns';
 import { ArrowUpDown, Download } from 'lucide-react';
-import UploadPermiso from './upload';
-import EditPermiso from './edit';
 import DeletePermiso from './delete';
+import EditPermiso from './edit';
 import PrintPermiso from './print';
 import SearchHorario from './searchHorario';
+import UploadPermiso from './upload';
 
 const estadoBadgeVariants = {
     0: { label: 'PENDIENTE', variant: 'warning' },
@@ -53,15 +53,14 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
                 </Button>
             );
         },
-        cell: ({ row }) => row.original.empleado.area.nombre
+        cell: ({ row }) => row.original.empleado.area.nombre,
     },
     {
         accessorKey: 'tipo.nombre',
         header: 'TIPO',
         cell: ({ row }) => {
-            return <span className='text-blue-500 font-semibold'> {row.original.tipo.nombre} </span>;
+            return <span className="font-semibold text-blue-500"> {row.original.tipo.nombre} </span>;
         },
-
     },
     {
         accessorKey: 'fecha',
@@ -82,9 +81,7 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
         header: 'MOTIVO',
         cell: ({ row }) => {
             const motivo = row.original.motivo;
-            return (
-                <span>{motivo?.length > 30 ? `${motivo.slice(0, 30)}...` : motivo}</span>
-            );
+            return <span>{motivo?.length > 30 ? `${motivo.slice(0, 30)}...` : motivo}</span>;
         },
     },
     {
@@ -92,9 +89,7 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
         header: 'M. RECHAZO',
         cell: ({ row }) => {
             const motivo_rechazo = row.original.motivo_rechazo;
-            return (
-                <span className='text-red-600'>{motivo_rechazo?.length > 30 ? `${motivo_rechazo.slice(0, 30)}...` : motivo_rechazo}</span>
-            );
+            return <span className="text-red-600">{motivo_rechazo?.length > 30 ? `${motivo_rechazo.slice(0, 30)}...` : motivo_rechazo}</span>;
         },
     },
     {
@@ -106,7 +101,7 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
             const marcacion = row.original.marcacion_dia;
 
             if (!horario || !marcacion || !marcacion.ingreso || !marcacion.salida) {
-                return <span className='text-gray-400'>00:00</span>;
+                return <span className="text-gray-400">00:00</span>;
             }
 
             const getTs = (timeStr) => {
@@ -129,10 +124,12 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
             const extra_salida = Math.max(0, (h_salida_ts - p_salida_ts) / 60000);
 
             const total_minutos = Math.round(extra_ingreso + extra_salida);
-            const hh = Math.floor(total_minutos / 60).toString().padStart(2, '0');
+            const hh = Math.floor(total_minutos / 60)
+                .toString()
+                .padStart(2, '0');
             const mm = (total_minutos % 60).toString().padStart(2, '0');
 
-            return <span className='text-red-600 font-bold'>{`${hh}:${mm}`}</span>;
+            return <span className="font-bold text-red-600">{`${hh}:${mm}`}</span>;
         },
     },
     {
@@ -170,19 +167,15 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
                                     permiso={permiso}
                                 />
                             ) : (
-                                <EditPermiso
-                                    permisoId={permiso.id}
-                                    salidaProgramada={null}
-                                    salidaReal={null}
-                                    permiso={permiso}
-                                />
+                                <EditPermiso permisoId={permiso.id} salidaProgramada={null} salidaReal={null} permiso={permiso} />
                             )}
                             <DeletePermiso permisoId={permiso.id} />
-                            {isAdmin && !permiso.comprobante && permiso.tipo_id != 9 && permiso.tipo_id != 2 && permiso.tipo_id != 20 &&
-                                <UploadPermiso permisoId={permiso.id} />}
+                            {isAdmin && !permiso.comprobante && permiso.tipo_id != 9 && permiso.tipo_id != 2 && permiso.tipo_id != 20 && (
+                                <UploadPermiso permisoId={permiso.id} />
+                            )}
                         </>
                     ) : (
-                        permiso.tipo_id == 9 && (<PrintPermiso permiso={permiso} isPrint={permiso.estado_print} />)
+                        permiso.tipo_id == 9 && <PrintPermiso permiso={permiso} isPrint={permiso.estado_print} />
                     )}
 
                     {permiso.tipo_id == 2 && permiso.estado == 0 && (
@@ -193,7 +186,7 @@ export const columnsExtra: ColumnDef<Permiso>[] = [
 
                     {permiso.comprobante && (
                         <Button variant="info" asChild size="sm">
-                            <a href={`${permiso.comprobante}`} target='_blank' rel="noopener noreferrer">
+                            <a href={`${permiso.comprobante}`} target="_blank" rel="noopener noreferrer">
                                 <Download />
                             </a>
                         </Button>

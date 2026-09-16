@@ -1,10 +1,9 @@
-import { useForm } from '@inertiajs/react';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { LoaderCircle, SquareCheckBig } from 'lucide-react';
-import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useForm } from '@inertiajs/react';
+import { SquareCheckBig } from 'lucide-react';
+import { toast } from 'sonner';
 
 /*
     function calcularDiferencia(programada: string, real: string): number {
@@ -19,7 +18,6 @@ type EditPermisoProps = {
     salidaReal: string | null;
     permiso: any; // temporalmente para debug
 };
-
 
 function calcularDiferencia(programada: string, real: string): number {
     const [ph, pm] = programada.split(':').map(Number);
@@ -37,30 +35,23 @@ function calcularDiferencia(programada: string, real: string): number {
 }
 
 function minutosAHHMM(min: number): string {
-    const h = Math.floor(min / 60).toString().padStart(2, '0');
+    const h = Math.floor(min / 60)
+        .toString()
+        .padStart(2, '0');
     const m = (min % 60).toString().padStart(2, '0');
     return `${h}:${m}`;
 }
 
-export default function EditPermiso({
-    permisoId,
-    salidaProgramada,
-    salidaReal,
-    permiso,
-}: EditPermisoProps) {
-
+export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, permiso }: EditPermisoProps) {
     // console.log("DEBUG MODAL CORRIENDO:", { salidaProgramada, salidaReal });
     // console.log("Permiso: " , permiso);
 
     // const { horario_dia, marcacion_dia } = permiso;
     const horario_dia = permiso?.horario_dia || { ingreso: null, salida: null };
     const marcacion_dia = permiso?.marcacion_dia || { ingreso: null, salida: null };
-    const horasCompletas = [
-        horario_dia.ingreso,
-        horario_dia.salida,
-        marcacion_dia.ingreso,
-        marcacion_dia.salida,
-    ].every((hora) => typeof hora === 'string' && /^\d{1,2}:\d{2}/.test(hora));
+    const horasCompletas = [horario_dia.ingreso, horario_dia.salida, marcacion_dia.ingreso, marcacion_dia.salida].every(
+        (hora) => typeof hora === 'string' && /^\d{1,2}:\d{2}/.test(hora),
+    );
     const toMin = (hora: string | null | undefined) => {
         if (typeof hora !== 'string') return 0;
 
@@ -95,26 +86,26 @@ export default function EditPermiso({
     // 2.
     const { patch, processing, reset, clearErrors, setData, data } = useForm({
         he_anticipada: realAnticipo, // Esto viene de tu cálculo de arriba
-        he_salida: realSalida,       // Esto viene de tu cálculo de arriba
+        he_salida: realSalida, // Esto viene de tu cálculo de arriba
     });
 
     const esValido = esModoHE
-        ? (
-            horasCompletas &&
-            Number(data.he_anticipada) <= realAnticipo &&
-            Number(data.he_salida) <= realSalida &&
-            (Number(data.he_anticipada) + Number(data.he_salida) > 0)
-        )
+        ? horasCompletas &&
+          Number(data.he_anticipada) <= realAnticipo &&
+          Number(data.he_salida) <= realSalida &&
+          Number(data.he_anticipada) + Number(data.he_salida) > 0
         : true;
 
     const handleSubmit: React.FormEventHandler = (e) => {
         e.preventDefault();
         patch(route('permisos.update', permisoId), {
-
             preserveScroll: true,
-            onSuccess: () => toast.success('Permiso autorizado exitosamente!', {
-                richColors: true, position: 'top-center', duration: 4000,
-            }),
+            onSuccess: () =>
+                toast.success('Permiso autorizado exitosamente!', {
+                    richColors: true,
+                    position: 'top-center',
+                    duration: 4000,
+                }),
             onError: (errors) => {
                 const msg = errors.message || 'Ocurrió un error inesperado';
                 toast.error(msg, { richColors: true, position: 'top-center', duration: 6000 });
@@ -131,28 +122,26 @@ export default function EditPermiso({
                 </Button>
             </DialogTrigger>
             <DialogContent>
-                <DialogTitle>
-                    {esModoHE ? 'Aprobar Horas Extra' : 'Aprobar Permiso'}
-                </DialogTitle>
+                <DialogTitle>{esModoHE ? 'Aprobar Horas Extra' : 'Aprobar Permiso'}</DialogTitle>
                 <DialogDescription>
-                    {esModoHE
-                        ? 'Revisa las horas trabajadas y define cuántas se aprueban.'
-                        : '¿Estás seguro de aprobar este permiso?'}
+                    {esModoHE ? 'Revisa las horas trabajadas y define cuántas se aprueban.' : '¿Estás seguro de aprobar este permiso?'}
                 </DialogDescription>
 
                 {esModoHE ? (
                     // Modal completo con HE — solo tipo 20
                     <div className="space-y-6 py-4">
                         {/* BLOQUE HE ANTICIPADO */}
-                        <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                            <div className="flex justify-between items-center mb-3">
+                        <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                            <div className="mb-3 flex items-center justify-between">
                                 <span className="font-semibold text-slate-700">HE Anticipadas</span>
-                                <span className="text-sm bg-blue-100 text-blue-700 px-2 py-1 rounded font-bold">
+                                <span className="rounded bg-blue-100 px-2 py-1 text-sm font-bold text-blue-700">
                                     Real: {minutosAHHMM(realAnticipo)}
                                 </span>
                             </div>
                             <div className="flex items-center gap-4">
-                                <p className="text-xs text-slate-500 w-24">Prog: {horario_dia.ingreso ?? '-'} <br /> Real: {marcacion_dia.ingreso ?? '-'}</p>
+                                <p className="w-24 text-xs text-slate-500">
+                                    Prog: {horario_dia.ingreso ?? '-'} <br /> Real: {marcacion_dia.ingreso ?? '-'}
+                                </p>
                                 <Input
                                     className="h-12 text-lg"
                                     type="number"
@@ -164,15 +153,17 @@ export default function EditPermiso({
                         </div>
 
                         {/* BLOQUE HE SALIDA */}
-                        <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                            <div className="flex justify-between items-center mb-3">
+                        <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                            <div className="mb-3 flex items-center justify-between">
                                 <span className="font-semibold text-slate-700">HE Salida</span>
-                                <span className="text-sm bg-orange-100 text-orange-700 px-2 py-1 rounded font-bold">
+                                <span className="rounded bg-orange-100 px-2 py-1 text-sm font-bold text-orange-700">
                                     Real: {minutosAHHMM(realSalida)}
                                 </span>
                             </div>
                             <div className="flex items-center gap-4">
-                                <p className="text-xs text-slate-500 w-24">Prog: {horario_dia.salida ?? '-'} <br /> Real: {marcacion_dia.salida ?? '-'}</p>
+                                <p className="w-24 text-xs text-slate-500">
+                                    Prog: {horario_dia.salida ?? '-'} <br /> Real: {marcacion_dia.salida ?? '-'}
+                                </p>
                                 <Input
                                     className="h-12 text-lg"
                                     type="number"
@@ -185,10 +176,8 @@ export default function EditPermiso({
 
                         {/* TOTAL GRANDE */}
                         <div className="border-t pt-4 text-center">
-                            <p className="text-sm text-slate-500 uppercase tracking-wide">Total a aprobar</p>
-                            <p className="text-4xl font-black text-slate-900">
-                                {minutosAHHMM(Number(data.he_anticipada) + Number(data.he_salida))}
-                            </p>
+                            <p className="text-sm tracking-wide text-slate-500 uppercase">Total a aprobar</p>
+                            <p className="text-4xl font-black text-slate-900">{minutosAHHMM(Number(data.he_anticipada) + Number(data.he_salida))}</p>
                         </div>
                     </div>
                 ) : (
@@ -198,12 +187,8 @@ export default function EditPermiso({
 
                 <form onSubmit={handleSubmit}>
                     <DialogFooter>
-                        <Button
-                            className="w-full h-12 text-base"
-                            type="submit"
-                            disabled={processing || !esValido}
-                        >
-                            {processing ? "Procesando..." : "Aprobar"}
+                        <Button className="h-12 w-full text-base" type="submit" disabled={processing || !esValido}>
+                            {processing ? 'Procesando...' : 'Aprobar'}
                         </Button>
                     </DialogFooter>
                 </form>

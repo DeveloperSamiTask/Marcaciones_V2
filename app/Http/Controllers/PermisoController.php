@@ -30,7 +30,20 @@ class PermisoController extends Controller
         ]);
 
         $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
-        $permisos = Permiso::whereHas('empleado', function ($query) use ($request) {
+        $permisos = Permiso::select([
+            'id',
+            'empleado_id',
+            'tipo_id',
+            'fecha',
+            'motivo',
+            'motivo_rechazo',
+            'comprobante',
+            'estado',
+            'estado_print',
+            'permiso_HE_PT',
+            'created_at',
+            'updated_at',
+        ])->whereHas('empleado', function ($query) use ($request) {
             $query->where('empresa_id', $request->empresa)->whereNull('fecha_cese')
                 ->when($request->user()->rol_id == 4, function ($q) use ($request) {
                     $q->where('jefe_id', $request->user()->empleado_id);
@@ -101,7 +114,7 @@ class PermisoController extends Controller
             'solicitudes' => $solicitudes->map(function ($solicitud) {
                 return [
                     'id' => $solicitud->id,
-                    'empleado_nombre' => $solicitud->empleado->nombres.' '.$solicitud->empleado->apellidos,
+                    'empleado_nombre' => $solicitud->empleado->nombres . ' ' . $solicitud->empleado->apellidos,
                     'empleado_area' => $solicitud->empleado_area,
                     'fecha_deteccion' => $solicitud->fecha_deteccion->format('d/m/Y'),
                     'fecha_cumplimiento_93h' => $solicitud->fecha_cumplimiento_93h->format('d/m/Y'),
@@ -140,7 +153,20 @@ class PermisoController extends Controller
 
         $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
 
-        $permisos = Permiso::whereHas('empleado', function ($query) use ($request) {
+        $permisos = Permiso::select([
+            'id',
+            'empleado_id',
+            'tipo_id',
+            'fecha',
+            'motivo',
+            'motivo_rechazo',
+            'comprobante',
+            'estado',
+            'estado_print',
+            'permiso_HE_PT',
+            'created_at',
+            'updated_at',
+        ])->whereHas('empleado', function ($query) use ($request) {
             $query->where('empresa_id', $request->empresa)
                 ->whereNull('fecha_cese')
                 ->when($request->user()->rol_id == 4, function ($q) use ($request) {
@@ -149,7 +175,11 @@ class PermisoController extends Controller
         })
             ->whereIn('tipo_id', [2, 20])
             ->whereBetween('fecha', [$request->fechaInicio, $request->fechaFin])
-            ->with(['empleado.area', 'tipo']) // Solo lo básico aquí
+            ->with([
+                'empleado:id,area_id,jornada_id,dni,nombres,apellidos',
+                'empleado.area:id,nombre',
+                'tipo:id,nombre,codigo',
+            ])
             ->orderBy('fecha')
             ->get();
 
@@ -207,7 +237,7 @@ class PermisoController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($permiso, $validated) {
+            $resultado = DB::transaction(function () use ($permiso, $validated) {
                 if ($permiso->tipo_id == 20 && (int) $permiso->estado !== 0) {
                     throw new \Exception('Este permiso de HE ya fue procesado.');
                 }
@@ -219,21 +249,72 @@ class PermisoController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
+                if ($permiso->tipo_id == 20) {
+                    $marcacion = Marcacion::query()
+                        ->where('empleado_id', $permiso->empleado_id)
+                        ->whereDate('fecha', $permiso->fecha)
+                        ->first();
+
+                    if (! $marcacion) {
+                        throw new \Exception('No existe marcacion para validar las HE.');
+                    }
+
+                    $aMinutos = static function (?string $hora): int {
+                        if (! $hora) {
+                            return 0;
+                        }
+
+                        [$horas, $minutos] = array_pad(explode(':', $hora), 2, 0);
+                        return ((int) $horas * 60) + (int) $minutos;
+                    };
+
+                    $fecha = Carbon::parse($permiso->fecha)->format('Y-m-d');
+                    $ingresoProgramado = Carbon::parse($fecha . ' ' . $horario->getRawOriginal('ingreso'));
+                    $salidaProgramada = Carbon::parse($fecha . ' ' . $horario->getRawOriginal('salida'));
+                    $ingresoReal = Carbon::parse($fecha . ' ' . $marcacion->getRawOriginal('ingreso'));
+                    $salidaReal = Carbon::parse($fecha . ' ' . $marcacion->getRawOriginal('salida'));
+
+                    if ($salidaProgramada->lt($ingresoProgramado)) {
+                        $salidaProgramada->addDay();
+                    }
+
+                    if ($salidaReal->lt($ingresoReal)) {
+                        $salidaReal->addDay();
+                    }
+
+                    $anticipadaReal = max(0, $ingresoReal->diffInMinutes($ingresoProgramado, false));
+                    $salidaRealMinutos = max(0, $salidaProgramada->diffInMinutes($salidaReal, false));
+                }
                 /* Nueva seleccion de HE aprobadas */
                 if ($permiso->tipo_id == 20) {
 
                     $totalMinutos = (int) $validated['he_anticipada'] + (int) $validated['he_salida'];
-                    $partesSolicitado = explode(':', (string) $horario->getRawOriginal('extra'));
-                    $minutosSolicitados =
-                        ((int) ($partesSolicitado[0] ?? 0) * 60)
-                        + (int) ($partesSolicitado[1] ?? 0);
+                    $minutosSolicitados = $anticipadaReal + $salidaRealMinutos;
 
+                    \Log::info('VALIDACION HE', [
+                        'permiso_id' => $permiso->id,
+                        'anticipada_aprobada' => $validated['he_anticipada'],
+                        'anticipada_disponible' => $anticipadaReal,
+                        'salida_aprobada' => $validated['he_salida'],
+                        'salida_disponible' => $salidaRealMinutos,
+                        'total_aprobado' => $totalMinutos,
+                        'total_solicitado' => $minutosSolicitados,
+                        'extra_db' => $horario->getRawOriginal('extra'),
+                    ]);
+
+                    if ((int) $validated['he_anticipada'] > $anticipadaReal) {
+                        throw new \Exception('No puedes aprobar más HE anticipada de la disponible.');
+                    }
+
+                    if ((int) $validated['he_salida'] > $salidaRealMinutos) {
+                        throw new \Exception('No puedes aprobar más HE de salida de la disponible.');
+                    }
                     if ($totalMinutos <= 0) {
                         throw new \Exception('Debes aprobar al menos un minuto de HE.');
                     }
 
                     if ($totalMinutos > $minutosSolicitados) {
-                        throw new \Exception('No puedes aprobar más HE de la cantidad solicitada.');
+                        throw new \Exception('No puedes aprobar más HE de la cantidad disponible.');
                     }
 
                     $totalFormateado = sprintf('%02d:%02d:00', intdiv($totalMinutos, 60), $totalMinutos % 60);
@@ -251,14 +332,14 @@ class PermisoController extends Controller
                         'calculo_manual' => 1,
                     ]);
 
-                    $empleado = Empleado::find($permiso->empleado_id, 'id');
+                    $empleado = Empleado::find($permiso->empleado_id);
 
-                    \Log::info('HE aprobadas: '.json_encode([
+                    \Log::info('HE aprobadas: ' . json_encode([
                         'Emp: ' => $empleado->apellidos,
                         'Total: ' => $totalFormateado,
                         'Ant: ' => $validated['he_anticipada'],
                         'Sal: ' => $validated['he_salida'],
-                    ], JSON_PRETTY_PRINT));
+                    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 
                     return;
                 }
@@ -287,10 +368,10 @@ class PermisoController extends Controller
                         'fecha' => $horario->fecha,
                         'estado' => 0,
                     ]);
-                    $amonestacion->update(['codigo' => ($finde || $esFeriado ? 'S' : 'AM').now()->format('dmY').$amonestacion->id]);
+                    $amonestacion->update(['codigo' => ($finde || $esFeriado ? 'S' : 'AM') . now()->format('dmY') . $amonestacion->id]);
                 }
-
             });
+            return $resultado ?? back()->with('success', 'Permiso actualizado correctamente.');
         } catch (Exception $e) {
             return back()->withInput()->withErrors(['message' => $e->getMessage()]);
         }
@@ -370,6 +451,7 @@ class PermisoController extends Controller
             });
 
             return redirect()->to(session('permisos_url', route('permisos.index')))->withSuccess(['message' => 'Permiso creado exitosamente!']);
+            return $resultado ?? back()->with('success', 'Permiso actualizado correctamente.');
         } catch (Exception $e) {
             return back()->withErrors(['message' => $e->getMessage()])->withInput();
         }
@@ -413,8 +495,8 @@ class PermisoController extends Controller
                 }
 
                 $horario->feriados()->detach();
-
             });
+            return $resultado ?? back()->with('success', 'Permiso actualizado correctamente.');
         } catch (Exception $e) {
             return back()->withInput()->withErrors(['message' => $e->getMessage()]);
         }
@@ -431,14 +513,14 @@ class PermisoController extends Controller
                 if ($request->hasFile('comprobante')) { // verificamos que haya un archivo comrpobante
                     $file = $request->file('comprobante');
                     // $path = Storage::put('comprobantes', $file);
-                    $path = $file->store('permisos/'.$permiso->id, 'public'); // Almacenar el archivo en la carpeta public del storage
+                    $path = $file->store('permisos/' . $permiso->id, 'public'); // Almacenar el archivo en la carpeta public del storage
                     $permiso->update(['comprobante' => "storage/$path"]);
                 }
             });
+            return $resultado ?? back()->with('success', 'Permiso actualizado correctamente.');
         } catch (Exception $e) {
             return back()->withInput()->withErrors(['message' => $e->getMessage()]);
         }
-
     }
 
     public function imprimir(Request $request, Permiso $permiso)
