@@ -19,6 +19,7 @@ $estado = [
     'LM' => ['label' => 'L. MATERNIDAD'],
     'PE' => ['label' => 'PENDIENTE'],
     'HENA' => ['label' => 'H. EXTRA NO AUTORIZADO'],
+    'LF' => ['label' => 'LICENCIA POR FALLECIMIENTO'],
     'ANTICIPADO' => ['label' => 'PENDIENTE'],
 	'ST' => ['label' => 'S. TARDANZA'],
 	'SN' => ['label' => 'S. NEGLIGENCIA'],
