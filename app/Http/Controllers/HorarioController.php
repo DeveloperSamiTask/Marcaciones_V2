@@ -1563,9 +1563,16 @@ class HorarioController extends Controller
             ->whereDate('fecha', '<=', now())
             ->pluck('fecha');
 
+        $empleadoId = $horario->empleado_id;
+
         $feriadoFuturo = Feriado::query()
-        ->where('fecha', '>=', today())//Busca feriados desde hoy en adelante.
-        ->select(['id', 'fecha', 'nombre'])
+        ->select('id', 'nombre', 'fecha')
+        ->whereDate('fecha', '>=', today())
+        ->whereDoesntHave('feriadoHorarios', function ($query) use ($empleadoId) {
+            $query->whereHas('horario', function ($subQuery) use ($empleadoId) {
+                $subQuery->where('empleado_id', $empleadoId);
+            });
+        })
         ->orderBy('fecha', 'asc')
         ->limit(1)
         ->get();
