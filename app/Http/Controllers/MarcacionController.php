@@ -2143,13 +2143,28 @@ class MarcacionController extends Controller
                             2. Se crea un permiso con permiso_tipo = 24 , que esu na TD con estado 0
                     */
                     $h = $horarios->get($key);
-                    if ($h && $h->estado === 'D' && ($ingreso || $salida)) {
-                        Permiso::firstOrCreate([
-                            'empleado_id' => $empleadoId,
-                            'tipo_id' => 24,
-                            'fecha' => $fechaLogica,
-                            'estado' => 0,
-                        ], ['motivo' => 'TRABAJO EN DIA DESCANSO']);
+                    if ($h && $h->estado === 'D') {
+                        // Una sola marca no demuestra que se trabajó el descanso.
+                        // El TD se genera únicamente con entrada y salida completas.
+                        if ($ingreso && $salida) {
+                            Permiso::firstOrCreate([
+                                'empleado_id' => $empleadoId,
+                                'tipo_id' => 24,
+                                'fecha' => $fechaLogica,
+                            ], [
+                                'estado' => 0,
+                                'motivo' => 'TRABAJO EN DIA DESCANSO',
+                            ]);
+                        } else {
+                            // Limpia solamente falsos TD pendientes creados automáticamente.
+                            // Los aprobados y rechazados se conservan como historial.
+                            Permiso::where('empleado_id', $empleadoId)
+                                ->where('tipo_id', 24)
+                                ->whereDate('fecha', $fechaLogica)
+                                ->where('estado', 0)
+                                ->where('motivo', 'TRABAJO EN DIA DESCANSO')
+                                ->delete();
+                        }
                     }
                 }
             });

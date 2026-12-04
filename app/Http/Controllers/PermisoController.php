@@ -50,6 +50,18 @@ class PermisoController extends Controller
                 });
         })
             ->whereNotIn('tipo_id', [2, 20])
+            ->where(function ($query) {
+                $query->where('tipo_id', '!=', 24)
+                    ->orWhere('estado', '!=', 0)
+                    ->orWhereExists(function ($marcacion) {
+                        $marcacion->selectRaw('1')
+                            ->from('marcacions')
+                            ->whereColumn('marcacions.empleado_id', 'permisos.empleado_id')
+                            ->whereColumn('marcacions.fecha', 'permisos.fecha')
+                            ->whereNotNull('marcacions.ingreso')
+                            ->whereNotNull('marcacions.salida');
+                    });
+            })
             ->with(['empleado.area', 'tipo'])
             ->whereBetween('fecha', [$request->fechaInicio, $request->fechaFin])
             ->orderBy('fecha')
@@ -481,12 +493,16 @@ class PermisoController extends Controller
 
                 $horario = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
                     ->whereDate('fecha', $permiso->fecha)
+                    ->lockForUpdate()
                     ->firstOrFail();
 
-                $horarioAnterior = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
-                    ->whereDate('fecha', '<', $permiso->fecha)
-                    ->orderByDesc('fecha')
-                    ->firstOrFail();
+                // El TD se genera cuando existe una marcacion sobre un horario D.
+                // Rechazar el permiso no convierte el descanso original en laboral.
+                if ($permiso->tipo_id == 24) {
+                    $horario->update(['estado' => 'D']);
+
+                    return;
+                }
 
                 $horario->update(['estado' => 'L', 'extra' => null]);
 
