@@ -62,8 +62,11 @@ export default function EditMarcacion({
     };
 
     const resultadoJornada = calcularTotalHoras(hip, hsp, true); // <--- Cambia a 'false' si no quieres descontar
+    
+    const soloModoLibre =
+    tipo === 'ingreso_refri' || tipo === 'salida_refri';
 
-    const [modoEdicion, setModoEdicion] = useState<'libre' | 'compensar' | 'compensarDia' | 'feriado'>('compensar');
+    const [modoEdicion, setModoEdicion] = useState<'libre' | 'compensar' | 'compensarDia' | 'feriado'>(soloModoLibre ? 'libre' : 'compensar');
     const [subModoFeriado, setSubModoFeriado] = useState<'compensarFeriado' | 'compensarDiaFeriado' | null>(null);
     const [open, setOpen] = useState(false);
     // const ocultarInput = ['compensarDia', 'feriado'].includes(modoEdicion) || subModoFeriado === 'compensarDiaFeriado';
@@ -77,11 +80,10 @@ export default function EditMarcacion({
         hora_nueva: marcacionHora,
         tipo: tipo,
         motivo: '',
-        modo: 'compensar', // Enviamos el modo al back
+        modo: soloModoLibre ? 'libre' : 'compensar', // Enviamos el modo al back
         marcacion_id: marcacionId,
         total_he_disponibles: bolsaExtra.total_minutos,
     });
-
 
 
     useEffect(() => {
@@ -143,35 +145,47 @@ export default function EditMarcacion({
 
                 {/* Selector de Modo */}
                 <div className="flex bg-slate-100 p-1 rounded-md mb-4">
-                    <button type="button"
-                        className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'compensar' ? 'bg-white shadow' : ''}`}
-                        onClick={() => { setModoEdicion('compensar'); setData('modo', 'compensar'); }}
-                    >Compensar</button>
+                    {!soloModoLibre && (
+                        <button type="button"
+                            className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'compensar' ? 'bg-white shadow' : ''}`}
+                            onClick={() => { setModoEdicion('compensar'); setData('modo', 'compensar'); }}
+                        >Compensar</button>
+                    )}
                     <button type="button"
                         className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'libre' ? 'bg-white shadow' : ''}`}
                         onClick={() => { setModoEdicion('libre'); setData('modo', 'libre'); }}
                     >Libre</button>
+                    {!soloModoLibre && ( 
+                        <>
+                        <button type="button"
+                            className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'compensarDia' ? 'bg-white shadow' : ''}`}
+                            onClick={() => { setModoEdicion('compensarDia'); setData('modo', 'compensarDia'); }}
+                        >Compensar Dia</button>
 
-                    <button type="button"
-                        className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'compensarDia' ? 'bg-white shadow' : ''}`}
-                        onClick={() => { setModoEdicion('compensarDia'); setData('modo', 'compensarDia'); }}
-                    >Compensar Dia</button>
-
-                    <button type="button"
-                        className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'feriado' ? 'bg-white shadow' : ''}`}
-                        onClick={() => { setModoEdicion('feriado'); setData('modo', 'feriado'); setSubModoFeriado(null); }}
-                    >Feriado</button>
-
+                        <button type="button"
+                            className={`flex-1 py-1 text-xs rounded ${modoEdicion === 'feriado' ? 'bg-white shadow' : ''}`}
+                            onClick={() => { setModoEdicion('feriado'); setData('modo', 'feriado'); setSubModoFeriado(null); }}
+                        >Feriado</button>
+                        </>
+                    )}
                 </div>
 
                 <form className="space-y-4" onSubmit={updateMarcacion}>
 
                     {modoEdicion === 'feriado' && (
                         <div className="flex bg-slate-100 p-1 rounded-md mb-4">
-                            <button type="button" onClick={() => { setSubModoFeriado('compensarFeriado'); setData('modo', 'compensarFeriado'); }}>
+                            <button type="button" className={`flex-1 py-1 text-xs rounded ${
+                                    subModoFeriado === 'compensarFeriado'
+                                        ? 'bg-white shadow'
+                                        : ''
+                                }`}onClick={() => { setSubModoFeriado('compensarFeriado'); setData('modo', 'compensarFeriado'); }}>
                                 Compensar con Feriado
                             </button>
-                            <button type="button" onClick={() => { setSubModoFeriado('compensarDiaFeriado'); setData('modo', 'compensarDiaFeriado'); }}>
+                            <button type="button" className={`flex-1 py-1 text-xs rounded ${
+                                    subModoFeriado === 'compensarDiaFeriado'
+                                        ? 'bg-white shadow'
+                                        : ''
+                                }`} onClick={() => { setSubModoFeriado('compensarDiaFeriado'); setData('modo', 'compensarDiaFeriado'); }}>
                                 Compensar Dia con Feriado
                             </button>
                         </div>
