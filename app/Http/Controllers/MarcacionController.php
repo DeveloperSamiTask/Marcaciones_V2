@@ -672,7 +672,7 @@ class MarcacionController extends Controller
             $actualizacionBolsa = [
                 $campoSaldo => $nuevoExtraStr,
                 $campoConsumido => $consumidoStr,
-                'destino_compensacion' => 'Compensado día ' . $marcacione->fecha->format('Y-m-d'),
+                'destino_compensacion' => 'Compensado dia ' . $marcacione->fecha->format('Y-m-d'),
                 'fecha_compensacion' => $marcacione->fecha->format('Y-m-d'),
                 'updated_at' => now(),
             ];
