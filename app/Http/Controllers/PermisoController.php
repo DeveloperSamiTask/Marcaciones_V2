@@ -496,17 +496,6 @@ class PermisoController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                // Conservar el estado aplicado por otro permiso aprobado para este día.
-                if ($horario->estado !== $permiso->tipo->codigo && Permiso::query()
-                    ->whereKeyNot($permiso->id)
-                    ->where('empleado_id', $permiso->empleado_id)
-                    ->whereDate('fecha', $permiso->fecha)
-                    ->where('estado', 1)
-                    ->whereHas('tipo', fn ($query) => $query->where('codigo', $horario->estado))
-                    ->exists()) {
-                    return;
-                }
-
                 // El TD se genera cuando existe una marcacion sobre un horario D.
                 // Rechazar el permiso no convierte el descanso original en laboral.
                 if ($permiso->tipo_id == 24) {
