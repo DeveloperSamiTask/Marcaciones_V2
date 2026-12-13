@@ -14,9 +14,9 @@ import { toast } from 'sonner';
 */
 type EditPermisoProps = {
     permisoId: number;
-    salidaProgramada: string | null;
-    salidaReal: string | null;
-    permiso: any; // temporalmente para debug
+    salidaProgramada?: string | null;
+    salidaReal?: string | null;
+    permiso?: any; // temporalmente para debug
 };
 
 function calcularDiferencia(programada: string, real: string): number {
@@ -84,7 +84,8 @@ export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, p
     const esModoHE = permiso?.tipo_id === 20;
 
     // 2.
-    const { patch, processing, reset, clearErrors, setData, data } = useForm({
+    const { patch, processing, transform, errors, clearErrors, setData, data } = useForm({
+        confirmacion: '',
         he_anticipada: realAnticipo, // Esto viene de tu cálculo de arriba
         he_salida: realSalida, // Esto viene de tu cálculo de arriba
     });
@@ -98,6 +99,7 @@ export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, p
 
     const handleSubmit: React.FormEventHandler = (e) => {
         e.preventDefault();
+        transform((datos) => ({ ...datos, confirmacion: errors.confirmacion ?? '' }));
         patch(route('permisos.update', permisoId), {
             preserveScroll: true,
             onSuccess: () =>
@@ -107,15 +109,16 @@ export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, p
                     duration: 4000,
                 }),
             onError: (errors) => {
+                if (errors.confirmacion) return;
                 const msg = errors.message || 'Ocurrió un error inesperado';
                 toast.error(msg, { richColors: true, position: 'top-center', duration: 6000 });
             },
-            onFinish: () => reset(),
+
         });
     };
 
     return (
-        <Dialog>
+        <Dialog onOpenChange={(open) => { if (!open) clearErrors('confirmacion'); }}>
             <DialogTrigger asChild>
                 <Button className="hover-default" size="sm">
                     <SquareCheckBig />
@@ -124,7 +127,18 @@ export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, p
             <DialogContent>
                 <DialogTitle>{esModoHE ? 'Aprobar Horas Extra' : 'Aprobar Permiso'}</DialogTitle>
                 <DialogDescription>
-                    {esModoHE ? 'Revisa las horas trabajadas y define cuántas se aprueban.' : '¿Estás seguro de aprobar este permiso?'}
+                    {errors.confirmacion ? (
+                        <span role="alert" className="font-medium text-destructive">
+                            Ya existe otro permiso aprobado para este empleado en la misma fecha.
+                            {esModoHE
+                                ? ' ¿Seguro que quieres aprobar estas horas extra?'
+                                : ' ¿Seguro que quieres aprobar este permiso y cambiar el estado del horario?'}
+                        </span>
+                    ) : esModoHE ? (
+                        'Revisa las horas trabajadas y define cuántas se aprueban.'
+                    ) : (
+                        '¿Estás seguro de aprobar este permiso?'
+                    )}
                 </DialogDescription>
 
                 {esModoHE ? (
@@ -180,15 +194,12 @@ export default function EditPermiso({ permisoId, salidaProgramada, salidaReal, p
                             <p className="text-4xl font-black text-slate-900">{minutosAHHMM(Number(data.he_anticipada) + Number(data.he_salida))}</p>
                         </div>
                     </div>
-                ) : (
-                    // Modal simple — tipo 2 y resto
-                    <DialogDescription>¿Estás seguro de aprobar este permiso?</DialogDescription>
-                )}
+                ) : null}
 
                 <form onSubmit={handleSubmit}>
                     <DialogFooter>
                         <Button className="h-12 w-full text-base" type="submit" disabled={processing || !esValido}>
-                            {processing ? 'Procesando...' : 'Aprobar'}
+                            {processing ? 'Procesando...' : errors.confirmacion ? 'Confirmar aprobación' : 'Aprobar'}
                         </Button>
                     </DialogFooter>
                 </form>

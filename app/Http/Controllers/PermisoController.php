@@ -233,7 +233,15 @@ class PermisoController extends Controller
         ]);
     }
 
-    // Aprobar permiso
+    //Método para identificar si existen otros permisos aprobados para el mismo empelado y fecha.
+    private function otrosAprobados(Permiso $permiso)
+    {
+        return Permiso::where('empleado_id', $permiso->empleado_id)
+            ->whereDate('fecha', $permiso->fecha)
+            ->whereKeyNot($permiso->id)
+            ->where('estado', 1);
+    }
+
     public function update(Request $request, Permiso $permiso)
     {
         if (! $permiso->comprobante && ($permiso->tipo_id == 7 || $permiso->tipo_id == 8 || $permiso->tipo_id == 10 || $permiso->tipo_id == 21 || $permiso->tipo_id == 22)) {
@@ -249,17 +257,29 @@ class PermisoController extends Controller
         }
 
         try {
-            $resultado = DB::transaction(function () use ($permiso, $validated) {
-                if ($permiso->tipo_id == 20 && (int) $permiso->estado !== 0) {
-                    throw new \Exception('Este permiso de HE ya fue procesado.');
-                }
-
-                $permiso->update(['estado' => 1]);
-
+            $resultado = DB::transaction(function () use ($request, $permiso, $validated) {
                 $horario = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
                     ->whereDate('fecha', $permiso->fecha)
                     ->lockForUpdate()
                     ->firstOrFail();
+
+                $permiso->refresh();
+
+                if ($permiso->tipo_id == 20 && (int) $permiso->estado !== 0) {
+                    throw new \Exception('Este permiso de HE ya fue procesado.');
+                }
+                /** Si no existen otros permisos aprobados, continúa normalmente. */
+                $aprobados = $this->otrosAprobados($permiso)->orderBy('id')->pluck('id');
+
+                if ($aprobados->isNotEmpty()) {
+                    $firma = hash('sha256', $permiso->id . '-' . $aprobados->implode('-'));
+                    
+                    if ($request->input('confirmacion') !== $firma) {//Si existe otro aprobado, solicita confirmación al usuario.
+                        return back()->withErrors(['confirmacion' => $firma]);
+                    }
+                }
+
+                $permiso->update(['estado' => 1]);
 
                 if ($permiso->tipo_id == 20) {
                     $marcacion = Marcacion::query()
@@ -359,7 +379,7 @@ class PermisoController extends Controller
                 if ($permiso->tipo_id == 2) { // SOLO PARA HORARIO PROGRAMADO EXTRA PARA PARTTIME
                     $horario->update(['estado' => 'L']);
 
-                    return response()->json('Actualizado');
+                    return;
                 }
 
                 $horario->update(['estado' => $permiso->tipo->codigo]);
@@ -478,10 +498,28 @@ class PermisoController extends Controller
         try {
             DB::transaction(function () use ($request, $permiso) {
 
+                $horario = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
+                    ->whereDate('fecha', $permiso->fecha)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
                 $permiso->update([
                     'estado' => 2,
                     'motivo_rechazo' => $request->motivo_rechazo,
                 ]);
+
+                // Consultamos si existen otros permisos aprobados
+                // para el mismo empleado y fecha.
+                $otros = $this->otrosAprobados($permiso);
+                // Si el permiso rechazado no es de horas extras y existe
+                // otro permiso aprobado, conservamos el estado del horario.
+                if ($permiso->tipo_id != 20 && $otros->exists()) {
+                    return;
+                }
+
+                if ($permiso->tipo_id == 20 && $otros->where('tipo_id', 20)->exists()) {
+                    return;
+                }
 
                 if ($permiso->tipo_id == 20) { // solo es para horas extra post marcacion
                     AsistenciaDetalle::where('empleado_id', $permiso->empleado_id)->whereDate('fecha', $permiso->fecha)->update(['estado_horas_extra' => 0]); // estado horas extra rechazado
@@ -490,11 +528,6 @@ class PermisoController extends Controller
 
                     return response()->json('Actualizado');
                 }
-
-                $horario = Horario::where('empleado_id', $permiso->empleado_id) // buscamos el horario para actualizar su estado
-                    ->whereDate('fecha', $permiso->fecha)
-                    ->lockForUpdate()
-                    ->firstOrFail();
 
                 // El TD se genera cuando existe una marcacion sobre un horario D.
                 // Rechazar el permiso no convierte el descanso original en laboral.
