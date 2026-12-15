@@ -58,8 +58,10 @@ class PermisoController extends Controller
                             ->from('marcacions')
                             ->whereColumn('marcacions.empleado_id', 'permisos.empleado_id')
                             ->whereColumn('marcacions.fecha', 'permisos.fecha')
-                            ->whereNotNull('marcacions.ingreso')
-                            ->whereNotNull('marcacions.salida');
+                            ->where(function ($marca) {
+                                $marca->whereNotNull('marcacions.ingreso')
+                                    ->orWhereNotNull('marcacions.salida');
+                            });
                     });
             })
             ->with(['empleado.area', 'tipo'])

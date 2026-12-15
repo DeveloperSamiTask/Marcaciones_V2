@@ -19,10 +19,11 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use Illuminate\Validation\ValidationException;
 
 class AsistenciaController extends Controller
 {
-    public function index(Request $request)
+      public function index(Request $request)
     {
         $filters = $request->validate([
             'empresa' => 'nullable|integer|exists:empresas,id',
@@ -38,7 +39,7 @@ class AsistenciaController extends Controller
         $isJefe = $user->rol_id == 4;
         $isSupervisor = $user->rol_id == 5;
 
-        // 🔴 LOG 1: Verificar el Request entrante
+        // ?? LOG 1: Verificar el Request entrante
         Log::info('=== ENTRANDO A VALIDACIONES ===', [
             'user_id' => $user->id,
             'empleado_id' => $user->empleado_id,
@@ -57,6 +58,16 @@ class AsistenciaController extends Controller
             $subordinadosIndirectosIds = Empleado::whereIn('jefe_id', $subordinadosDirectosIds)->pluck('id')->toArray();
             // Unimos todo el árbol de pertenencia
             $todoElArbolIds = array_merge($subordinadosDirectosIds, $subordinadosIndirectosIds);
+
+            // ===== INICIO CAMBIO: incluir los tareos del propio jefe =====
+            // La usuaria con rol 4 también puede tener validaciones registradas
+            // con su propio empleado_id. Esas validaciones deben permanecer
+            // dentro del alcance visible junto con sus subordinados.
+            $empleadosVisiblesIds = array_values(array_unique(array_merge(
+                [$user->empleado_id],
+                $todoElArbolIds
+            )));
+            // ===== FIN CAMBIO: incluir los tareos del propio jefe =====
         }
 
         // ============================================
@@ -125,7 +136,17 @@ class AsistenciaController extends Controller
         // ============================================
         $asistenciasQuery = Asistencia::query()
             ->with(['empleado.area', 'empleado.empresa'])
-            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            // ===== INICIO CAMBIO: filtrar por la fecha real del tareo =====
+            // "asistencias.fecha" corresponde a la fecha de creación de la
+            // validación. La fecha que selecciona el usuario pertenece a cada
+            // registro de "asistencia_detalles.fecha".
+            ->whereHas('detalles', function ($q) use ($fechaInicio, $fechaFin) {
+                $q->whereBetween('fecha', [
+                    $fechaInicio->toDateString(),
+                    $fechaFin->toDateString(),
+                ]);
+            })
+            // ===== FIN CAMBIO: filtrar por la fecha real del tareo =====
             ->when($request->empresa, function ($q) use ($request) {
                 $q->where('empresa_id', $request->empresa);
             });
@@ -138,7 +159,9 @@ class AsistenciaController extends Controller
 
         // CASO A: No hay un encargado específico seleccionado -> Trae todo su árbol herencial
         if ($isJefe && !$encargadoFiltrado) {
-            $asistenciasQuery->whereIn('empleado_id', $todoElArbolIds);
+            // ===== INICIO CAMBIO: consultar propio empleado + subordinados =====
+            $asistenciasQuery->whereIn('empleado_id', $empleadosVisiblesIds);
+            // ===== FIN CAMBIO: consultar propio empleado + subordinados =====
         }
 
         // CASO B: Sí seleccionaron a alguien puntual en el dropdown
@@ -169,7 +192,7 @@ class AsistenciaController extends Controller
                 });
         }
 
-        // 🔴 LOG 4: Inspección del SQL Final armado
+        // ?? LOG 4: Inspección del SQL Final armado
         Log::info('SQL de Asistencias generado', [
             'sql' => $asistenciasQuery->toSql(),
             'bindings' => $asistenciasQuery->getBindings(),
@@ -184,7 +207,7 @@ class AsistenciaController extends Controller
                 2 => 'rechazados',
             });
 
-        // 🔴 LOG 5: Conteo real de colecciones enviadas
+        // ?? LOG 5: Conteo real de colecciones enviadas
         Log::info('Asistencias devueltas', [
             'pendientes' => $asistencias->get('pendientes', collect())->count(),
             'aprobados' => $asistencias->get('aprobados', collect())->count(),
@@ -202,6 +225,8 @@ class AsistenciaController extends Controller
             'rechazados' => $asistencias->get('rechazados', collect()),
         ]);
     }
+
+
 
     public function show(Asistencia $asistencia)
     {
@@ -322,6 +347,7 @@ class AsistenciaController extends Controller
     }
 
     // metodo para enviar
+     // metodo para enviar
     public function store(Request $request)
     {
         $data = $request->validate([
@@ -338,6 +364,20 @@ class AsistenciaController extends Controller
                 $fechaInicio = Carbon::parse($data['fechaInicio']);
                 $fechaFin = Carbon::parse($data['fechaFin']);
                 $marcaciones = json_decode($data['marcaciones']);
+
+                // BLOQUEO HE PENDIENTE AL ENVIAR:
+                // Antes de crear la cabecera y los detalles de la validación,
+                // verificamos los permisos AHE pendientes de las filas enviadas.
+                $empleadoFechas = collect($marcaciones)
+                    ->filter(fn ($item) => isset($item->empleado->id, $item->fecha))
+                    ->map(fn ($item) => [
+                        'empleado_id' => (int) $item->empleado->id,
+                        'fecha' => Carbon::parse($item->fecha)->toDateString(),
+                    ])
+                    ->unique(fn ($item) => $item['empleado_id'].'|'.$item['fecha'])
+                    ->values();
+
+                $this->bloquearSiHayHorasExtraPendientes($empleadoFechas);
 
                 \Log::info('Creando asistencia con datos:', [
                     'empleado_id' => $data['encargado'],
@@ -396,6 +436,7 @@ class AsistenciaController extends Controller
             return back()->withInput()->withErrors(['message' => $e->getMessage()]);
         }
     }
+
 
     /* ACEPTAR UNA VALIDACION */
     public function update(Asistencia $asistencia)
@@ -489,5 +530,48 @@ class AsistenciaController extends Controller
         } catch (Exception $e) {
             return back()->withInput()->withErrors(['message' => $e->getMessage()]);
         }
+    }
+
+     public function bloquearSiHayHorasExtraPendientes($empleadoFechas): void
+    {
+        if ($empleadoFechas->isEmpty()) {
+            return;
+        }
+
+        $tipoHorasExtra = PermisoTipo::where('codigo', 'AHE')->firstOrFail();
+        $empleadoIds = $empleadoFechas->pluck('empleado_id')->unique();
+        $fechas = $empleadoFechas->pluck('fecha')->unique();
+
+        $permisosHorasExtraPendientes = Permiso::with('empleado:id,nombres,apellidos')
+            ->where('tipo_id', $tipoHorasExtra->id)
+            ->where('estado', 0)
+            ->whereIn('empleado_id', $empleadoIds)
+            ->whereIn('fecha', $fechas)
+            ->get()
+            ->filter(function ($permiso) use ($empleadoFechas) {
+                $clavePermiso = $permiso->empleado_id.'|'.Carbon::parse($permiso->fecha)->toDateString();
+
+                return $empleadoFechas->contains(
+                    fn ($item) => $item['empleado_id'].'|'.$item['fecha'] === $clavePermiso
+                );
+            });
+
+        if ($permisosHorasExtraPendientes->isEmpty()) {
+            return;
+        }
+
+        $nombresPendientes = $permisosHorasExtraPendientes
+            ->map(function ($permiso) {
+                $nombre = trim(($permiso->empleado->nombres ?? '').' '.($permiso->empleado->apellidos ?? ''));
+
+                return $nombre.' ('.Carbon::parse($permiso->fecha)->format('d/m/Y').')';
+            })
+            ->unique()
+            ->implode(', ');
+
+        throw ValidationException::withMessages([
+			'message' => 'No se puede enviar la validacion. Los siguientes trabajadores tienen horas extra pendientes de aprobacion: '
+				.$nombresPendientes.'.',
+		]);
     }
 }
