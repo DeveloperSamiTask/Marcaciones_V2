@@ -1662,8 +1662,10 @@ class HorarioController extends Controller
 
                 // Editar la programacion no debe borrar ni reemplazar la bolsa
                 // de HE aprobada. Ese saldo solo cambia al aprobar o compensar.
-                unset($data['extras']);
-                $horario->update($data);
+                // El formulario usa feriado como ID para C, CA y TD. El saldo se conserva.
+                $updateData = $data;
+                unset($updateData['extras'], $updateData['feriado']);
+                $horario->update($updateData);
 
                 if ($data['estado'] != 'L') {
 
@@ -1707,7 +1709,7 @@ class HorarioController extends Controller
                     }
 
                     if (! $permisoExistente->exists() || $data['estado'] == 'HE' || $data['estado'] == 'SP') {
-
+                        
                         $permiso = Permiso::create([ // creamos el permiso para poder autorizar o rechazar el cambio del horario
                             'empleado_id' => $data['empleado_id'],
                             'tipo_id' => $tipoPermiso->id,
@@ -1732,7 +1734,7 @@ class HorarioController extends Controller
                             }
                         }
                         $horario->update(['estado' => 'PE']);
-                    } else {
+                    } else {dd("paso2");
                         throw new \Exception("El empleado ya tiene un $tipoPermiso->nombre programado para esta semana.");
                     }
                 }
