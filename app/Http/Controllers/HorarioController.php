@@ -23,6 +23,22 @@ use Inertia\Inertia;
 
 class HorarioController extends Controller
 {
+    private function empleadosDelSupervisor(User $user, int $empresaId): \Illuminate\Database\Eloquent\Builder
+    {
+        abort_unless($user->empresasAsignadas()
+            ->where('empresas.estado', 1)
+            ->where('empresas.id', $empresaId)
+            ->exists(), 403);
+
+        $asignados = $user->empleadosACargo()
+            ->wherePivot('empresa_id', $empresaId)
+            ->select('empleados.id');
+
+        return Empleado::where('empresa_id', $empresaId)
+            ->whereNull('fecha_cese')
+            ->whereIn('id', $asignados->getQuery());
+    }
+
     public function index(Request $request)
     {
         // Validar los filtros que vienen de la petición
@@ -97,17 +113,22 @@ class HorarioController extends Controller
 
     public function create_2(Request $request)
     {
-        $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
+        $user = $request->user();
+        $isSupervisor = $user->rol_id == 5;
+        $empresas = $isSupervisor
+            ? $user->empresasAsignadas()->where('empresas.estado', 1)->get(['empresas.id', 'razonsocial'])
+            : Empresa::where('estado', 1)->get(['id', 'razonsocial']);
         $isJefe = $request->user()->rol_id == 4;
-        $empleados = Empleado::whereNull('fecha_cese')
+        $empleados = $isSupervisor ? collect() : Empleado::whereNull('fecha_cese')
             ->when($isJefe, fn($query) => $query->where('jefe_id', $request->user()->empleado_id))
             ->orderBy('apellidos')
             ->get(['id', 'jornada_id', 'apellidos', 'nombres']);
 
-        $supervisores = User::with('empleado')
+        $supervisores = $isSupervisor ? collect() : User::with('empleado')
             ->where('estado', true)
             ->get()
             ->filter(fn($u) => $u->empleado) // evitar nulos
+            ->unique('empleado_id')
             ->map(function ($u) {
                 return [
                     'id' => $u->empleado->id,
@@ -167,7 +188,11 @@ class HorarioController extends Controller
         //   Log::info("📅 GET WEEK SCHEDULES - Semana: $lunes → $domingo (empresa $empresaId)");
 
         // 1) Traer empleados
-        $empleados = Empleado::where('empresa_id', $empresaId)
+        $query = $request->user()->rol_id == 5
+            ? $this->empleadosDelSupervisor($request->user(), (int) $empresaId)
+            : Empleado::where('empresa_id', $empresaId);
+
+        $empleados = $query
             ->select('id', 'nombres', 'apellidos')
             ->orderBy('apellidos')
             ->get();
@@ -276,6 +301,10 @@ class HorarioController extends Controller
         $supervisorId = $request->get('supervisor_id');
         $empresaId = $request->get('empresa_id');
 
+        if ($user->rol_id == 5) {
+            return $this->empleadosPorEmpresa($request);
+        }
+
         // Supervisores especiales (multiempresa)
         $MULTI_EMPRESA = [383, 397];
 
@@ -293,6 +322,41 @@ class HorarioController extends Controller
 
             if (! $supervisor) {
                 return response()->json([]);
+            }
+
+            // El selector identifica a la persona, que puede tener varias cuentas.
+            if ($empresaId && in_array($user->rol_id, [1, 2])) {
+                $cuentas = User::where('empleado_id', $supervisorId)
+                    ->where('estado', true)
+                    ->where('rol_id', 5)
+                    ->whereHas('empresasAsignadas', fn ($q) => $q
+                        ->where('empresas.id', $empresaId)->where('empresas.estado', 1))
+                    ->pluck('id');
+
+                if ($cuentas->isNotEmpty()) {
+                    $asignados = DB::table('supervisor_empleado')
+                        ->whereIn('supervisor_id', $cuentas)
+                        ->where('empresa_id', $empresaId)
+                        ->select('empleado_id');
+
+                    $equipoDirecto = $supervisor->empresa_id == $empresaId
+                        || in_array($supervisorId, $MULTI_EMPRESA);
+                    $incluirSupervisor = ! in_array($empresaId, $EXCLUDE_SUPERVISOR_COMPANIES);
+
+                    return response()->json(Empleado::with('area')
+                        ->whereNull('fecha_cese')
+                        ->where('empresa_id', $empresaId)
+                        ->where(function ($q) use ($asignados, $equipoDirecto, $supervisorId, $incluirSupervisor) {
+                            $q->whereIn('id', $asignados);
+                            if ($equipoDirecto) {
+                                $q->orWhere('jefe_id', $supervisorId);
+                                if ($incluirSupervisor) {
+                                    $q->orWhere('id', $supervisorId);
+                                }
+                            }
+                        })
+                        ->orderBy('apellidos')->get());
+                }
             }
 
             // Query base
@@ -404,6 +468,14 @@ class HorarioController extends Controller
     {
         $user = $request->user();
         $empresaId = $request->get('empresa_id');
+
+        if ($user->rol_id == 5) {
+            return response()->json(
+                $this->empleadosDelSupervisor($user, (int) $empresaId)
+                    ->orderBy('apellidos')
+                    ->get(['id', 'apellidos', 'nombres', 'empresa_id', 'jefe_id', 'jornada_id', 'cargo', 'fecha_ingreso'])
+            );
+        }
 
         $query = Empleado::whereNull('fecha_cese');
 
@@ -649,6 +721,15 @@ class HorarioController extends Controller
         ]);
 
         $entries = $validated['entries'];
+
+        $user = $request->user();
+        if ($user->rol_id == 5) {
+            $ids = collect($entries)->pluck('empleado_id')->unique();
+            $autorizados = $this->empleadosDelSupervisor($user, $request->integer('empresa_id'))
+                ->whereIn('empleados.id', $ids)
+                ->count();
+            abort_unless($autorizados === $ids->count(), 403);
+        }
 
         \Log::info('--- INICIO PROCESAMIENTO ENTRIES ---', ['cantidad' => count($entries)]);
 

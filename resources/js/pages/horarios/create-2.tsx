@@ -132,6 +132,7 @@ export default function App({ empleados, empresas, url, supervisores }) {
             }
         }
 
+        setEmpleadosList([]);
         fetchEmpleados();
 
         return () => {
@@ -160,7 +161,7 @@ export default function App({ empleados, empresas, url, supervisores }) {
     });
 
     const weekDates = getWeekDates(currentWeekStart);
-    const currentWeekKey = `${currentWeekStart.getFullYear()}-W${Math.ceil((currentWeekStart.getDate() + 1) / 7)}`;
+    const currentWeekKey = [selectedEmpresa, formatDate(currentWeekStart)].join(":");
     const currentWeekBaseSchedules = baseSchedules[currentWeekKey] || {
         'Full Time': { entryTime: '09:00', exitTime: '18:00' },
         'Part Time': { entryTime: '13:00', exitTime: '17:00' },
@@ -537,18 +538,22 @@ export default function App({ empleados, empresas, url, supervisores }) {
     const [horariosExistentes, setHorariosExistentes] = useState<Set<string>>(new Set());
 
     useEffect(() => {
+        const controller = new AbortController();
+        setHorariosExistentes(new Set());
         const cargarHorariosExistentes = async () => {
             if (!selectedEmpresa || !currentWeekStart) return;
 
             try {
                 const fecha = formatDate(currentWeekStart);
                 const response = await fetch(
-                    `/horarios/getWeekSchedules?empresa_id=${selectedEmpresa}&fecha=${fecha}`
+                    `/horarios/getWeekSchedules?empresa_id=${selectedEmpresa}&fecha=${fecha}`,
+                    { signal: controller.signal }
                 );
 
                 if (!response.ok) throw new Error('Error al cargar horarios');
 
                 const data = await response.json();
+                if (controller.signal.aborted) return;
 
                 if (data.success && data.empleados) {
                     // ?? CALCULAR fechas válidas de ESTA semana
@@ -597,11 +602,13 @@ export default function App({ empleados, empresas, url, supervisores }) {
                     });
                 }
             } catch (error) {
+                if (controller.signal.aborted) return;
                 console.error('? Error cargando horarios:', error);
             }
         };
 
         cargarHorariosExistentes();
+        return () => controller.abort();
     }, [selectedEmpresa, currentWeekStart]);
 
     /* ----------------------- Seteo de horas por dia  ----------------------- */
@@ -1259,7 +1266,7 @@ export default function App({ empleados, empresas, url, supervisores }) {
                     `ingreso: ${entry.ingreso || '—'} | salida: ${entry.salida || '—'}`
                 );
             });
-            router.post(route('horarios.store-multiple'), { entries }, {
+            router.post(route('horarios.store-multiple'), { entries, empresa_id: selectedEmpresa }, {
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => {
@@ -1457,7 +1464,7 @@ export default function App({ empleados, empresas, url, supervisores }) {
                     <div className="space-y-4">
 
                         {/* Selector de Empresa */}
-                        {(user.rol_id === 1 || user.rol_id === 2) && (
+                        {[1, 2, 5].includes(Number(user.rol_id)) && (
                             <CompanySelector
                                 companies={empresas}
                                 selectedCompanyId={selectedEmpresa ?? 0}
