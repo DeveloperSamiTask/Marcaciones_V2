@@ -1457,7 +1457,7 @@ export default function App({ empleados, empresas, url, supervisores }) {
                     <div className="space-y-4">
 
                         {/* Selector de Empresa */}
-                        {(user.rol_id === 1 || user.rol_id === 2) && (
+                        {(user.rol_id === 1 || user.rol_id === 2 || user.rol_id === 5) && (
                             <CompanySelector
                                 companies={empresas}
                                 selectedCompanyId={selectedEmpresa ?? 0}
