@@ -7,6 +7,8 @@ use Illuminate\Validation\Rule;
 
 class UpdateUserRequest extends FormRequest
 {
+    use ValidatesSupervisorAssignments;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -31,7 +33,8 @@ class UpdateUserRequest extends FormRequest
             'empresas_asignadas' => 'nullable|array',
             'empresas_asignadas.*' => 'exists:empresas,id',
             'empleados_a_cargo' => 'nullable|array',
-            'empleados_a_cargo.*' => 'exists:empleados,id',
+            'empleados_a_cargo.*.empleado_id' => 'required|integer|distinct|exists:empleados,id',
+            'empleados_a_cargo.*.empresa_id' => 'required|integer|exists:empresas,id',
         ];
     }
 }

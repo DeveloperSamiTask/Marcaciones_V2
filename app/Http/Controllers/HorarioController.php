@@ -97,14 +97,18 @@ class HorarioController extends Controller
 
     public function create_2(Request $request)
     {
-        $empresas = Empresa::where('estado', 1)->get(['id', 'razonsocial']);
+        $user = $request->user();
+        $empresas = $user->rol_id == 5
+            ? $user->empresasAsignadas()->where('estado', 1)->get(['empresas.id', 'razonsocial'])
+            : Empresa::where('estado', 1)->get(['id', 'razonsocial']);
         $isJefe = $request->user()->rol_id == 4;
         $empleados = Empleado::whereNull('fecha_cese')
+            ->when($user->rol_id == 5, fn ($query) => $query->whereRaw('1 = 0'))
             ->when($isJefe, fn($query) => $query->where('jefe_id', $request->user()->empleado_id))
             ->orderBy('apellidos')
             ->get(['id', 'jornada_id', 'apellidos', 'nombres']);
 
-        $supervisores = User::with('empleado')
+        $supervisores = $user->rol_id == 5 ? collect() : User::with('empleado')
             ->where('estado', true)
             ->get()
             ->filter(fn($u) => $u->empleado) // evitar nulos
@@ -125,6 +129,27 @@ class HorarioController extends Controller
             'supervisores' => $supervisores,
             'url' => session('horarios_url', route('horarios.index')),
         ]);
+    }
+
+    private function empleadosAsignadosSupervisor(User $user)
+    {
+        return $user->empleadosACargo()
+            ->whereNull('empleados.fecha_cese')
+            ->whereColumn('empleados.empresa_id', 'supervisor_empleado.empresa_id')
+            ->whereIn('supervisor_empleado.empresa_id', $user->empresasAsignadas()->pluck('empresas.id'));
+    }
+
+    private function verificarEmpleadosSupervisor(User $user, $ids): void
+    {
+        if ($user->rol_id != 5) {
+            return;
+        }
+
+        $ids = collect($ids)->map(fn ($id) => (int) $id)->unique();
+        $permitidos = $this->empleadosAsignadosSupervisor($user)
+            ->whereIn('empleados.id', $ids)->pluck('empleados.id')->map(fn ($id) => (int) $id);
+
+        abort_if($ids->diff($permitidos)->isNotEmpty(), 403, 'Hay empleados fuera de tus asignaciones.');
     }
 
     public function empleado($id) // 🔥 Recibir el ID como parámetro de ruta
@@ -167,9 +192,17 @@ class HorarioController extends Controller
         //   Log::info("📅 GET WEEK SCHEDULES - Semana: $lunes → $domingo (empresa $empresaId)");
 
         // 1) Traer empleados
-        $empleados = Empleado::where('empresa_id', $empresaId)
-            ->select('id', 'nombres', 'apellidos')
-            ->orderBy('apellidos')
+        $user = $request->user();
+        if ($user->rol_id == 5) {
+            abort_unless($user->empresasAsignadas()->where('empresas.id', $empresaId)->exists(), 403);
+        }
+
+        $empleadosQuery = $user->rol_id == 5
+            ? $this->empleadosAsignadosSupervisor($user)->wherePivot('empresa_id', $empresaId)
+            : Empleado::query();
+        $empleados = $empleadosQuery->where('empleados.empresa_id', $empresaId)
+            ->select('empleados.id', 'empleados.nombres', 'empleados.apellidos')
+            ->orderBy('empleados.apellidos')
             ->get();
         /*
          Log::info("👥 Empleados encontrados: {$empleados->count()}", [
@@ -276,6 +309,15 @@ class HorarioController extends Controller
         $supervisorId = $request->get('supervisor_id');
         $empresaId = $request->get('empresa_id');
 
+        if ($user->rol_id == 5) {
+            $query = $this->empleadosAsignadosSupervisor($user);
+            if ($empresaId) {
+                $query->wherePivot('empresa_id', $empresaId);
+            }
+
+            return response()->json($query->orderBy('empleados.apellidos')->get());
+        }
+
         // Supervisores especiales (multiempresa)
         $MULTI_EMPRESA = [383, 397];
 
@@ -288,6 +330,25 @@ class HorarioController extends Controller
         // 1. MODO: supervisor_id enviado desde frontend
         // ============================
         if ($supervisorId) {
+
+            // El selector envía el ID del empleado asociado al usuario.
+            // Para supervisores con asignaciones, usar sus empleados personalizados.
+            if (in_array($user->rol_id, [1, 2])) {
+                $supervisorUser = User::where('empleado_id', $supervisorId)
+                    ->where('rol_id', 5)
+                    ->where('estado', true)
+                    ->first();
+
+                if ($supervisorUser) {
+                    $query = $this->empleadosAsignadosSupervisor($supervisorUser)->with('area');
+
+                    if ($empresaId) {
+                        $query->wherePivot('empresa_id', $empresaId);
+                    }
+
+                    return response()->json($query->orderBy('empleados.apellidos')->get());
+                }
+            }
 
             $supervisor = Empleado::find($supervisorId);
 
@@ -404,6 +465,16 @@ class HorarioController extends Controller
     {
         $user = $request->user();
         $empresaId = $request->get('empresa_id');
+
+        if ($user->rol_id == 5) {
+            $request->validate(['empresa_id' => 'required|integer|exists:empresas,id']);
+            abort_unless($user->empresasAsignadas()->where('empresas.id', $empresaId)->exists(), 403);
+
+            return response()->json($this->empleadosAsignadosSupervisor($user)
+                ->wherePivot('empresa_id', $empresaId)
+                ->orderBy('empleados.apellidos')
+                ->get(['empleados.id', 'empleados.apellidos', 'empleados.nombres', 'empleados.empresa_id', 'empleados.jefe_id', 'empleados.jornada_id', 'empleados.cargo', 'empleados.fecha_ingreso']));
+        }
 
         $query = Empleado::whereNull('fecha_cese');
 
@@ -649,6 +720,7 @@ class HorarioController extends Controller
         ]);
 
         $entries = $validated['entries'];
+        $this->verificarEmpleadosSupervisor($request->user(), collect($entries)->pluck('empleado_id'));
 
         \Log::info('--- INICIO PROCESAMIENTO ENTRIES ---', ['cantidad' => count($entries)]);
 
