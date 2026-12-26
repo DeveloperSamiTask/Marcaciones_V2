@@ -7,7 +7,7 @@ import { Building2, ChartBarStacked, CircleMinus, CircleX, ClipboardPenLine, Clo
 import AppLogo from './app-logo';
 
 
-const mainNavItems: NavItem[] = [
+const getNavItems = (puedeVerReportes: boolean): NavItem[] => [
     {
         title: 'Dashboard',
         href: route('dashboard'),
@@ -122,34 +122,32 @@ const mainNavItems: NavItem[] = [
         icon: User,
         permissions: [1, 2]
     },
-    {
-        title: 'Reportes',
-        href: '',
-        icon: ChartBarStacked,
-        permissions: [1, 2, 4],
-        items: [
-            {
-                title: 'Tareo',
-                href: route('reportes.tareo.index'),
-                permissions: [1, 2, 4]
-            },
-            {
-                title: 'Amonestaciones',
-                href: route('reportes.amonestaciones.index'),
-                permissions: [1, 2]
-            },
-            {
-                title: 'Compensas',
-                href: route('reportes.compensas.index'),
-                permissions: [1, 2, 4]
-            },
-            {
-                title: 'Horas extra',
-                href: route('reportes.extras.index'),
-                permissions: [1, 2, 4]
-            },
-        ],
-    },
+    ...(puedeVerReportes ? [
+        {
+            title: 'Reportes',
+            href: '',
+            icon: ChartBarStacked,
+            items: [
+                {
+                    title: 'Tareo',
+                    href: route('reportes.tareo.index'),
+                },
+                {
+                    title: 'Amonestaciones',
+                    href: route('reportes.amonestaciones.index'),
+                    permissions: [1, 2]
+                },
+                {
+                    title: 'Compensas',
+                    href: route('reportes.compensas.index'),
+                },
+                {
+                    title: 'Horas extra',
+                    href: route('reportes.extras.index'),
+                },
+            ],
+        },
+    ] : []),
     {
         title: 'Logs',
         href: route('movimientos.index'),
@@ -162,7 +160,7 @@ export function AppSidebar() {
 
     const { auth } = usePage<SharedData>().props;
     const userRole = auth.user.rol_id;
-    const filteredNavItems = mainNavItems.filter(item => !item.permissions || item.permissions.includes(userRole))
+    const filteredNavItems = getNavItems(auth.puedeVerReportes).filter(item => !item.permissions || item.permissions.includes(userRole))
         .map(item => item.items
             ? { ...item, items: item.items.filter(sub => !sub.permissions || sub.permissions.includes(userRole)) }
             : item

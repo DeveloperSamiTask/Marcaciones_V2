@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
+                'puedeVerReportes' => $request->user()?->can('ver-reportes') ?? false,
                 'user' => $request->user() ? $request->user()->load(['empleado.notifications', 'unreadNotifications']) : null,
             ],
             'ziggy' => fn (): array => [

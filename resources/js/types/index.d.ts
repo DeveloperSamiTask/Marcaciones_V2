@@ -3,6 +3,7 @@ import type { Config } from 'ziggy-js';
 import { Asistencia } from './asistencias';
 
 export interface Auth {
+    puedeVerReportes: boolean;
     user: User;
 }
 

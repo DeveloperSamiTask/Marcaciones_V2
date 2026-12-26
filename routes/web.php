@@ -157,13 +157,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('usuarios', UsuarioController::class)->except(['show']);
 
     // Reportes
-    Route::group(['prefix' => 'reportes', 'as' => 'reportes.'], function () {
+    Route::group(['prefix' => 'reportes', 'middleware' => 'can:ver-reportes', 'as' => 'reportes.'], function () {
         Route::get('tareo', [ReporteController::class, 'tareoIndex'])->name('tareo.index');
         Route::post('tareo/download', [ReporteController::class, 'tareoDownload'])->name('tareo.download');
         Route::post('tareo/download-starsoft', [ReporteController::class, 'tareoDownloadStarsoft'])->name('tareo.download.estarsoft');
 
-        Route::get('amonestaciones', [ReporteController::class, 'amonestacionIndex'])->name('amonestaciones.index');
-        Route::post('amonestaciones/download', [ReporteController::class, 'amonestacionDownload'])->name('amonestaciones.download');
+        Route::get('amonestaciones', [ReporteController::class, 'amonestacionIndex'])->middleware('can:ver-amonestaciones')->name('amonestaciones.index');
+        Route::post('amonestaciones/download', [ReporteController::class, 'amonestacionDownload'])->middleware('can:ver-amonestaciones')->name('amonestaciones.download');
 
         Route::get('compensas', [ReporteController::class, 'compensaIndex'])->name('compensas.index');
         Route::post('compensas/download', [ReporteController::class, 'compensaDownload'])->name('compensas.download');
@@ -207,7 +207,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/enviar-acumulada', [SolicitudHorasExtrasPTController::class, 'enviarTodaLasSolicitudes'])->name('solicitudes-enviar-acumulada');
 
     // reportes
-    Route::get('reportes/extras/revision', [ReporteController::class, 'extraRevision']);
+    Route::get('reportes/extras/revision', [ReporteController::class, 'extraRevision'])->middleware('can:ver-reportes');
 });
 
 // routes/web.php
